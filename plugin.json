@@ -6,7 +6,7 @@
     "description": "Model Context Protocol server for Pelican: let Claude, ChatGPT, Cursor and any MCP client manage your servers through OAuth 2.1 or personal tokens, limited to exactly what you allow.",
     "category": "plugin",
     "url": "https://github.com/olligatorugef/pelican_mcp",
-    "update_url": null,
+    "update_url": "https://pelican.dev/plugins/pelican-mcp/update.json",
     "namespace": "Xolli\\PelicanMcp",
     "class": "PelicanMcpPlugin",
     "panels": [

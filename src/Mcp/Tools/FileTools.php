@@ -45,11 +45,11 @@ class FileTools extends ToolGroup
 
             $this->tool('rename_files', 'Rename / move files', 'Rename or move files. Each entry gives "from" and "to", relative to root.',
                 Scopes::FILES_WRITE, self::serverProp() + $root + ['files' => ['type' => 'array', 'description' => 'List of {from, to}.', 'items' => ['type' => 'object', 'properties' => ['from' => ['type' => 'string'], 'to' => ['type' => 'string']], 'required' => ['from', 'to']]]], ['server', 'files'],
-                fn (array $a, ToolContext $ctx) => $this->rename($a, $ctx), ['destructive' => true]),
+                fn (array $a, ToolContext $ctx) => $this->renameEntries($a, $ctx), ['destructive' => true]),
 
             $this->tool('copy_file', 'Copy file', 'Duplicate a file next to itself (a " copy" suffix is added).',
                 Scopes::FILES_WRITE, self::serverProp() + ['path' => self::str('File path.')], ['server', 'path'],
-                fn (array $a, ToolContext $ctx) => $this->copy($a, $ctx)),
+                fn (array $a, ToolContext $ctx) => $this->duplicateEntry($a, $ctx)),
 
             $this->tool('delete_files', 'Delete files', 'Permanently delete files or folders. This cannot be undone: confirm with the user first.',
                 Scopes::FILES_WRITE, self::serverProp() + $root + ['files' => self::strings('Names relative to root.')], ['server', 'files'],
@@ -65,7 +65,7 @@ class FileTools extends ToolGroup
 
             $this->tool('chmod_files', 'Change permissions', 'Change unix permissions, e.g. mode "755".',
                 Scopes::FILES_WRITE, self::serverProp() + $root + ['files' => ['type' => 'array', 'description' => 'List of {file, mode}.', 'items' => ['type' => 'object', 'properties' => ['file' => ['type' => 'string'], 'mode' => ['type' => 'string']], 'required' => ['file', 'mode']]]], ['server', 'files'],
-                fn (array $a, ToolContext $ctx) => $this->chmod($a, $ctx), ['idempotent' => true]),
+                fn (array $a, ToolContext $ctx) => $this->setEntryModes($a, $ctx), ['idempotent' => true]),
 
             $this->tool('pull_file', 'Download file from URL', 'Make the node download a file from a public URL into the server (plugins, mods, maps...).',
                 Scopes::FILES_WRITE, self::serverProp() + ['url' => self::str('Public http(s) URL.'), 'directory' => self::str('Target directory, default "/".'), 'filename' => self::str('Optional file name.')], ['server', 'url'],
@@ -178,7 +178,7 @@ class FileTools extends ToolGroup
         return "Folder \"{$a['name']}\" created in $root.";
     }
 
-    private function rename(array $a, ToolContext $ctx): string
+    private function renameEntries(array $a, ToolContext $ctx): string
     {
         $server = $this->server($ctx, $a['server'], SubuserPermission::FileUpdate);
         $root = self::path($a['root'] ?? '/');
@@ -196,7 +196,7 @@ class FileTools extends ToolGroup
         return count($files) . ' file(s) renamed/moved.';
     }
 
-    private function copy(array $a, ToolContext $ctx): string
+    private function duplicateEntry(array $a, ToolContext $ctx): string
     {
         $server = $this->server($ctx, $a['server'], SubuserPermission::FileCreate);
         $path = self::path($a['path']);
@@ -242,7 +242,7 @@ class FileTools extends ToolGroup
         return "Extracted {$a['file']} in $root.";
     }
 
-    private function chmod(array $a, ToolContext $ctx): string
+    private function setEntryModes(array $a, ToolContext $ctx): string
     {
         $server = $this->server($ctx, $a['server'], SubuserPermission::FileUpdate);
         $root = self::path($a['root'] ?? '/');

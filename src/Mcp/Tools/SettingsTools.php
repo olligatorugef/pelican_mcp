@@ -18,7 +18,7 @@ class SettingsTools extends ToolGroup
         return [
             $this->tool('rename_server', 'Rename server', 'Change the display name of a server.',
                 Scopes::SETTINGS, self::serverProp() + ['name' => self::str('New name (max 191).')], ['server', 'name'],
-                fn (array $a, ToolContext $ctx) => $this->rename($a, $ctx), ['idempotent' => true]),
+                fn (array $a, ToolContext $ctx) => $this->renameServer($a, $ctx), ['idempotent' => true]),
 
             $this->tool('set_server_description', 'Set server description', 'Change the description of a server.',
                 Scopes::SETTINGS, self::serverProp() + ['description' => self::str('New description.')], ['server'],
@@ -38,7 +38,7 @@ class SettingsTools extends ToolGroup
         ];
     }
 
-    private function rename(array $a, ToolContext $ctx): string
+    private function renameServer(array $a, ToolContext $ctx): string
     {
         $server = $ctx->server($a['server'], SubuserPermission::SettingsRename);
         $name = trim((string) $a['name']);

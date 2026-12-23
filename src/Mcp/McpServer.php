@@ -107,7 +107,7 @@ final class McpServer
             'serverInfo' => [
                 'name' => 'pelican-mcp',
                 'title' => config('app.name', 'Pelican') . ' (Pelican Panel)',
-                'version' => '1.2.1',
+                'version' => '1.2.2',
             ],
             'instructions' => "You are connected to the Pelican game server panel \"" . config('app.name', 'Pelican') . "\" as user \"{$ctx->user->username}\". "
                 . "Granted scopes: $scopes. Access is limited to $restricted. "

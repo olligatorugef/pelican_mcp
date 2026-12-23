@@ -58,7 +58,7 @@ final class Interpreter
 
         try {
             foreach ($program['body'] as $stmt) {
-                $last = $this->exec($stmt, $scope);
+                $last = $this->runStatement($stmt, $scope);
             }
         } catch (ReturnSignal $r) {
             return $r->value;
@@ -72,16 +72,16 @@ final class Interpreter
     // ---- statements -------------------------------------------------------
 
     /** Returns the value of an expression statement (used for the implicit result). */
-    private function exec(array $n, Scope $scope): mixed
+    private function runStatement(array $n, Scope $scope): mixed
     {
         $this->tick();
 
         switch ($n['t']) {
             case 'expr':
-                return $this->eval($n['e'], $scope);
+                return $this->evaluate($n['e'], $scope);
 
             case 'let':
-                $value = $n['v'] === null ? null : $this->eval($n['v'], $scope);
+                $value = $n['v'] === null ? null : $this->evaluate($n['v'], $scope);
                 $this->bind($n['target'], $value, $scope, $n['line'] ?? null);
 
                 return null;
@@ -90,20 +90,20 @@ final class Interpreter
                 $inner = ($n['scope'] ?? true) ? new Scope($scope) : $scope;
                 $last = null;
                 foreach ($n['body'] as $stmt) {
-                    $last = $this->exec($stmt, $inner);
+                    $last = $this->runStatement($stmt, $inner);
                 }
 
                 return $last;
 
             case 'if':
-                if (self::truthy($this->eval($n['c'], $scope))) {
-                    return $this->exec($n['a'], $scope);
+                if (self::truthy($this->evaluate($n['c'], $scope))) {
+                    return $this->runStatement($n['a'], $scope);
                 }
 
-                return $n['b'] ? $this->exec($n['b'], $scope) : null;
+                return $n['b'] ? $this->runStatement($n['b'], $scope) : null;
 
             case 'forof':
-                $iterable = $this->eval($n['e'], $scope);
+                $iterable = $this->evaluate($n['e'], $scope);
                 if (is_string($iterable)) {
                     $iterable = mb_str_split($iterable);
                 }
@@ -117,7 +117,7 @@ final class Interpreter
                     $inner = new Scope($scope);
                     $this->bind($n['target'], $item, $inner, $n['line']);
                     try {
-                        $this->exec($n['body'], $inner);
+                        $this->runStatement($n['body'], $inner);
                     } catch (BreakSignal) {
                         break;
                     } catch (ContinueSignal) {
@@ -130,26 +130,26 @@ final class Interpreter
             case 'for':
                 $loop = new Scope($scope);
                 if ($n['init']) {
-                    $this->exec($n['init'], $loop);
+                    $this->runStatement($n['init'], $loop);
                 }
-                while ($n['test'] === null || self::truthy($this->eval($n['test'], $loop))) {
+                while ($n['test'] === null || self::truthy($this->evaluate($n['test'], $loop))) {
                     try {
-                        $this->exec($n['body'], new Scope($loop));
+                        $this->runStatement($n['body'], new Scope($loop));
                     } catch (BreakSignal) {
                         break;
                     } catch (ContinueSignal) {
                     }
                     if ($n['update']) {
-                        $this->eval($n['update'], $loop);
+                        $this->evaluate($n['update'], $loop);
                     }
                 }
 
                 return null;
 
             case 'while':
-                while (self::truthy($this->eval($n['c'], $scope))) {
+                while (self::truthy($this->evaluate($n['c'], $scope))) {
                     try {
-                        $this->exec($n['body'], new Scope($scope));
+                        $this->runStatement($n['body'], new Scope($scope));
                     } catch (BreakSignal) {
                         break;
                     } catch (ContinueSignal) {
@@ -165,15 +165,15 @@ final class Interpreter
                 throw new ContinueSignal();
 
             case 'ret':
-                throw new ReturnSignal($n['e'] === null ? null : $this->eval($n['e'], $scope));
+                throw new ReturnSignal($n['e'] === null ? null : $this->evaluate($n['e'], $scope));
 
             case 'throw':
-                $value = $this->eval($n['e'], $scope);
+                $value = $this->evaluate($n['e'], $scope);
                 throw new ThrowSignal(is_string($value) ? ['message' => $value] : $value, $n['line']);
 
             case 'try':
                 try {
-                    return $this->exec($n['b'], $scope);
+                    return $this->runStatement($n['b'], $scope);
                 } catch (ThrowSignal $e) {
                     if ($n['c'] === null) {
                         throw $e;
@@ -183,10 +183,10 @@ final class Interpreter
                         $inner->vars[$n['n']] = $e->value;
                     }
 
-                    return $this->exec($n['c'], $inner);
+                    return $this->runStatement($n['c'], $inner);
                 } finally {
                     if ($n['f'] !== null) {
-                        $this->exec($n['f'], $scope);
+                        $this->runStatement($n['f'], $scope);
                     }
                 }
         }
@@ -206,7 +206,7 @@ final class Interpreter
         if ($target['t'] === 'pobj') {
             foreach ($target['props'] as [$key, $name, $default]) {
                 $v = is_array($value) ? ($value[$key] ?? null) : null;
-                $scope->vars[$name] = $v === null && $default !== null ? $this->eval($default, $scope) : $v;
+                $scope->vars[$name] = $v === null && $default !== null ? $this->evaluate($default, $scope) : $v;
             }
 
             return;
@@ -222,7 +222,7 @@ final class Interpreter
 
     // ---- expressions ------------------------------------------------------
 
-    private function eval(array $n, Scope $scope): mixed
+    private function evaluate(array $n, Scope $scope): mixed
     {
         $this->tick();
 
@@ -233,7 +233,7 @@ final class Interpreter
             case 'tpl':
                 $out = '';
                 foreach ($n['parts'] as $part) {
-                    $out .= is_string($part) ? $part : self::toStr($this->eval($part, $scope));
+                    $out .= is_string($part) ? $part : self::toStr($this->evaluate($part, $scope));
                 }
 
                 return $out;
@@ -245,12 +245,12 @@ final class Interpreter
                 $out = [];
                 foreach ($n['items'] as $item) {
                     if ($item['t'] === 'spread') {
-                        $v = $this->eval($item['e'], $scope);
+                        $v = $this->evaluate($item['e'], $scope);
                         foreach (is_array($v) ? array_values($v) : (is_string($v) ? mb_str_split($v) : []) as $x) {
                             $out[] = $x;
                         }
                     } else {
-                        $out[] = $this->eval($item, $scope);
+                        $out[] = $this->evaluate($item, $scope);
                     }
                 }
 
@@ -260,7 +260,7 @@ final class Interpreter
                 $out = [];
                 foreach ($n['props'] as [$key, $value]) {
                     if ($key === 'spread') {
-                        $v = $this->eval($value, $scope);
+                        $v = $this->evaluate($value, $scope);
                         if (is_array($v)) {
                             foreach ($v as $k => $x) {
                                 $out[(string) $k] = $x;
@@ -268,14 +268,14 @@ final class Interpreter
                         }
                         continue;
                     }
-                    $k = is_array($key) ? self::toStr($this->eval($key, $scope)) : $key;
-                    $out[$k] = $this->eval($value, $scope);
+                    $k = is_array($key) ? self::toStr($this->evaluate($key, $scope)) : $key;
+                    $out[$k] = $this->evaluate($value, $scope);
                 }
 
                 return $out;
 
             case 'mem':
-                $obj = $this->eval($n['o'], $scope);
+                $obj = $this->evaluate($n['o'], $scope);
                 if ($obj === null && $n['opt']) {
                     return null;
                 }
@@ -283,11 +283,11 @@ final class Interpreter
                 return $this->member($obj, $n['p'], $n['line'] ?? null);
 
             case 'idx':
-                $obj = $this->eval($n['o'], $scope);
+                $obj = $this->evaluate($n['o'], $scope);
                 if ($obj === null && $n['opt']) {
                     return null;
                 }
-                $key = $this->eval($n['i'], $scope);
+                $key = $this->evaluate($n['i'], $scope);
 
                 return $this->member($obj, is_float($key) ? (int) $key : $key, $n['line'] ?? null);
 
@@ -298,7 +298,7 @@ final class Interpreter
                 return new ScriptFunction($n, $scope);
 
             case 'un':
-                $v = $this->eval($n['e'], $scope);
+                $v = $this->evaluate($n['e'], $scope);
 
                 return match ($n['op']) {
                     '!' => !self::truthy($v),
@@ -309,31 +309,31 @@ final class Interpreter
                 };
 
             case 'bin':
-                return $this->binary($n['op'], $this->eval($n['l'], $scope), $this->eval($n['r'], $scope), $n['line'] ?? null);
+                return $this->binary($n['op'], $this->evaluate($n['l'], $scope), $this->evaluate($n['r'], $scope), $n['line'] ?? null);
 
             case 'log':
-                $l = $this->eval($n['l'], $scope);
+                $l = $this->evaluate($n['l'], $scope);
 
                 return match ($n['op']) {
-                    '&&' => self::truthy($l) ? $this->eval($n['r'], $scope) : $l,
-                    '||' => self::truthy($l) ? $l : $this->eval($n['r'], $scope),
-                    '??' => $l ?? $this->eval($n['r'], $scope),
+                    '&&' => self::truthy($l) ? $this->evaluate($n['r'], $scope) : $l,
+                    '||' => self::truthy($l) ? $l : $this->evaluate($n['r'], $scope),
+                    '??' => $l ?? $this->evaluate($n['r'], $scope),
                 };
 
             case 'cond':
-                return self::truthy($this->eval($n['c'], $scope)) ? $this->eval($n['a'], $scope) : $this->eval($n['b'], $scope);
+                return self::truthy($this->evaluate($n['c'], $scope)) ? $this->evaluate($n['a'], $scope) : $this->evaluate($n['b'], $scope);
 
             case 'asg':
-                $value = $this->eval($n['v'], $scope);
+                $value = $this->evaluate($n['v'], $scope);
                 if ($n['op'] !== '=') {
-                    $value = $this->binary(substr($n['op'], 0, 1), $this->eval($n['target'], $scope), $value, null);
+                    $value = $this->binary(substr($n['op'], 0, 1), $this->evaluate($n['target'], $scope), $value, null);
                 }
                 $this->assign($n['target'], $value, $scope);
 
                 return $value;
 
             case 'upd':
-                $old = self::toNum($this->eval($n['target'], $scope));
+                $old = self::toNum($this->evaluate($n['target'], $scope));
                 $new = $n['op'] === '++' ? $old + 1 : $old - 1;
                 $this->assign($n['target'], $new, $scope);
 
@@ -378,14 +378,14 @@ final class Interpreter
             throw new ScriptError('Invalid assignment target');
         }
 
-        $container = $this->eval($target['o'], $scope);
+        $container = $this->evaluate($target['o'], $scope);
         if ($container === null) {
             $container = [];
         }
         if (!is_array($container)) {
             $this->fail('Cannot set a property on ' . self::typeOf($container), $target['line'] ?? null);
         }
-        $key = $target['t'] === 'mem' ? $target['p'] : $this->eval($target['i'], $scope);
+        $key = $target['t'] === 'mem' ? $target['p'] : $this->evaluate($target['i'], $scope);
         if (is_float($key)) {
             $key = (int) $key;
         }
@@ -463,7 +463,7 @@ final class Interpreter
         // Mutating array methods write back to the variable they were called on.
         if ($f['t'] === 'mem' && in_array($f['p'], ['push', 'pop', 'shift', 'unshift', 'sort', 'reverse'], true)
             && in_array($f['o']['t'], ['id', 'mem', 'idx'], true)) {
-            $target = $this->eval($f['o'], $scope);
+            $target = $this->evaluate($f['o'], $scope);
             if (is_array($target) && array_is_list($target)) {
                 $args = $this->args($n['args'], $scope);
                 [$result, $updated] = $this->mutate($target, $f['p'], $args);
@@ -473,7 +473,7 @@ final class Interpreter
             }
         }
 
-        $callee = $this->eval($f, $scope);
+        $callee = $this->evaluate($f, $scope);
         if ($callee === null && $n['opt']) {
             return null;
         }
@@ -487,12 +487,12 @@ final class Interpreter
         $args = [];
         foreach ($nodes as $node) {
             if ($node['t'] === 'spread') {
-                $v = $this->eval($node['e'], $scope);
+                $v = $this->evaluate($node['e'], $scope);
                 foreach (is_array($v) ? array_values($v) : [] as $x) {
                     $args[] = $x;
                 }
             } else {
-                $args[] = $this->eval($node, $scope);
+                $args[] = $this->evaluate($node, $scope);
             }
         }
 
@@ -525,16 +525,16 @@ final class Interpreter
         foreach ($fn->node['params'] as $i => [$target, $default]) {
             $value = $args[$i] ?? null;
             if ($value === null && $default !== null) {
-                $value = $this->eval($default, $scope);
+                $value = $this->evaluate($default, $scope);
             }
             $this->bind($target, $value, $scope, $fn->node['line'] ?? null);
         }
 
         try {
             if ($fn->node['expr']) {
-                return $this->eval($fn->node['body'], $scope);
+                return $this->evaluate($fn->node['body'], $scope);
             }
-            $this->exec($fn->node['body'], $scope);
+            $this->runStatement($fn->node['body'], $scope);
 
             return null;
         } catch (ReturnSignal $r) {

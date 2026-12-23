@@ -82,6 +82,7 @@ return [
         'token_created' => 'Jeton créé',
         'token_once' => 'Copiez-le maintenant : il ne sera plus jamais affiché.',
         'copy' => 'Copier',
+        'copied' => 'Copié ✓',
         'how_heading' => 'Comment se connecter',
         'server_url' => 'URL du serveur MCP',
         'how_oauth' => 'Ajoutez un connecteur personnalisé avec cette URL. Vous serez renvoyé ici pour vous connecter et choisir ce que l\'IA peut faire. Aucun jeton nécessaire.',

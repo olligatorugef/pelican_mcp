@@ -82,6 +82,7 @@ return [
         'token_created' => 'Token created',
         'token_once' => 'Copy it now: it will not be shown again.',
         'copy' => 'Copy',
+        'copied' => 'Copied ✓',
         'how_heading' => 'How to connect',
         'server_url' => 'MCP server URL',
         'how_oauth' => 'Add a custom connector with this URL. You will be sent here to sign in and choose what the AI may do. No token needed.',

@@ -1,16 +1,36 @@
 {{-- Inline styles only: plugin views are not scanned by the panel's Tailwind build. --}}
 <x-filament-panels::page>
+    <div x-data="{
+        copied: null,
+        copy(text, key) {
+            const done = () => { this.copied = key; setTimeout(() => { if (this.copied === key) this.copied = null }, 1500) };
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(text).then(done, () => this.fallback(text, done));
+            } else {
+                this.fallback(text, done);
+            }
+        },
+        fallback(text, done) {
+            const area = document.createElement('textarea');
+            area.value = text;
+            area.setAttribute('readonly', '');
+            area.style.position = 'fixed';
+            area.style.opacity = '0';
+            document.body.appendChild(area);
+            area.select();
+            try { document.execCommand('copy'); done(); } catch (e) {}
+            area.remove();
+        },
+    }" style="display:grid;gap:1.5rem;">
     @if ($newToken)
         <x-filament::section icon="tabler-key" icon-color="success" :heading="trans('pelican-mcp::strings.connections.token_created')">
             <p style="font-size:.875rem;margin-bottom:.75rem;">{{ trans('pelican-mcp::strings.connections.token_once') }}</p>
-            <div x-data="{ copied: false }" style="display:flex;gap:.5rem;align-items:center;">
-                <x-filament::input.wrapper style="flex:1">
-                    <x-filament::input type="text" readonly :value="$newToken" style="font-family:monospace" x-ref="tok" />
-                </x-filament::input.wrapper>
-                <x-filament::button color="gray" icon="tabler-copy" x-on:click="navigator.clipboard.writeText($refs.tok.value); copied = true">
-                    <span x-text="copied ? '✓' : @js(trans('pelican-mcp::strings.connections.copy'))"></span>
+            <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;">
+                <code x-ref="tok" style="flex:1;min-width:16rem;padding:.5rem .75rem;border-radius:.375rem;background:rgba(127,127,127,.12);font-size:.8rem;word-break:break-all;">{{ $newToken }}</code>
+                <x-filament::button size="xs" color="gray" icon="tabler-copy" type="button" x-on:click="copy($refs.tok.innerText.trim(), 'tok')">
+                    <span x-text="copied === 'tok' ? @js(trans('pelican-mcp::strings.connections.copied')) : @js(trans('pelican-mcp::strings.connections.copy'))"></span>
                 </x-filament::button>
-                <x-filament::button color="gray" wire:click="dismissToken">OK</x-filament::button>
+                <x-filament::button size="xs" color="gray" wire:click="dismissToken">OK</x-filament::button>
             </div>
         </x-filament::section>
     @endif
@@ -19,9 +39,11 @@
         <div style="display:grid;gap:1rem;font-size:.875rem;">
             <div>
                 <strong>{{ trans('pelican-mcp::strings.connections.server_url') }}</strong>
-                <div x-data style="display:flex;gap:.5rem;align-items:center;margin-top:.25rem;">
-                    <code style="padding:.25rem .5rem;border-radius:.375rem;background:rgba(127,127,127,.12)">{{ $this->mcpUrl() }}</code>
-                    <x-filament::icon-button icon="tabler-copy" color="gray" size="sm" x-on:click="navigator.clipboard.writeText(@js($this->mcpUrl()))" />
+                <div style="display:flex;gap:.5rem;align-items:center;margin-top:.25rem;flex-wrap:wrap;">
+                    <code x-ref="url" style="padding:.25rem .5rem;border-radius:.375rem;background:rgba(127,127,127,.12)">{{ $this->mcpUrl() }}</code>
+                    <x-filament::button size="xs" color="gray" icon="tabler-copy" type="button" x-on:click="copy($refs.url.innerText.trim(), 'url')">
+                    <span x-text="copied === 'url' ? @js(trans('pelican-mcp::strings.connections.copied')) : @js(trans('pelican-mcp::strings.connections.copy'))"></span>
+                </x-filament::button>
                 </div>
             </div>
             <div>
@@ -29,18 +51,33 @@
                 <p style="opacity:.75">{{ trans('pelican-mcp::strings.connections.how_oauth') }}</p>
             </div>
             <div>
-                <strong>Claude Code</strong>
-                <pre style="margin-top:.25rem;padding:.5rem .75rem;border-radius:.375rem;background:rgba(127,127,127,.12);overflow-x:auto;font-size:.75rem;">claude mcp add --transport http pelican {{ $this->mcpUrl() }}
-# {{ trans('pelican-mcp::strings.connections.or_token') }}
-claude mcp add --transport http pelican {{ $this->mcpUrl() }} --header "Authorization: Bearer pmcp_..."</pre>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;">
+                    <strong>Claude Code</strong>
+                    <x-filament::button size="xs" color="gray" icon="tabler-copy" type="button" x-on:click="copy($refs.cc.innerText.trim(), 'cc')">
+                    <span x-text="copied === 'cc' ? @js(trans('pelican-mcp::strings.connections.copied')) : @js(trans('pelican-mcp::strings.connections.copy'))"></span>
+                </x-filament::button>
+                </div>
+                <pre x-ref="cc" style="margin-top:.25rem;padding:.5rem .75rem;border-radius:.375rem;background:rgba(127,127,127,.12);overflow-x:auto;font-size:.75rem;">claude mcp add --transport http pelican {{ $this->mcpUrl() }}</pre>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin-top:.5rem;">
+                    <span style="opacity:.75">{{ trans('pelican-mcp::strings.connections.or_token') }}</span>
+                    <x-filament::button size="xs" color="gray" icon="tabler-copy" type="button" x-on:click="copy($refs.cct.innerText.trim(), 'cct')">
+                    <span x-text="copied === 'cct' ? @js(trans('pelican-mcp::strings.connections.copied')) : @js(trans('pelican-mcp::strings.connections.copy'))"></span>
+                </x-filament::button>
+                </div>
+                <pre x-ref="cct" style="margin-top:.25rem;padding:.5rem .75rem;border-radius:.375rem;background:rgba(127,127,127,.12);overflow-x:auto;font-size:.75rem;">claude mcp add --transport http pelican {{ $this->mcpUrl() }} --header "Authorization: Bearer {{ $newToken ?: 'pmcp_...' }}"</pre>
             </div>
             <div>
-                <strong>Cursor / VS Code / {{ trans('pelican-mcp::strings.connections.other_clients') }}</strong>
-                <pre style="margin-top:.25rem;padding:.5rem .75rem;border-radius:.375rem;background:rgba(127,127,127,.12);overflow-x:auto;font-size:.75rem;">{
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;">
+                    <strong>Cursor / VS Code / {{ trans('pelican-mcp::strings.connections.other_clients') }}</strong>
+                    <x-filament::button size="xs" color="gray" icon="tabler-copy" type="button" x-on:click="copy($refs.json.innerText.trim(), 'json')">
+                    <span x-text="copied === 'json' ? @js(trans('pelican-mcp::strings.connections.copied')) : @js(trans('pelican-mcp::strings.connections.copy'))"></span>
+                </x-filament::button>
+                </div>
+                <pre x-ref="json" style="margin-top:.25rem;padding:.5rem .75rem;border-radius:.375rem;background:rgba(127,127,127,.12);overflow-x:auto;font-size:.75rem;">{
   "mcpServers": {
     "pelican": {
       "url": "{{ $this->mcpUrl() }}",
-      "headers": { "Authorization": "Bearer pmcp_..." }
+      "headers": { "Authorization": "Bearer {{ $newToken ?: 'pmcp_...' }}" }
     }
   }
 }</pre>
@@ -48,6 +85,7 @@ claude mcp add --transport http pelican {{ $this->mcpUrl() }} --header "Authoriz
             <p style="opacity:.75">{{ trans('pelican-mcp::strings.authorize.limits_note') }}</p>
         </div>
     </x-filament::section>
+    </div>
 
     {{ $this->table }}
 </x-filament-panels::page>

@@ -130,7 +130,11 @@ final class CompactTools
             $tools = array_column(array_slice($scored, 0, 8), 1);
 
             if ($tools === []) {
-                return "No function matches \"$query\". Call search with an empty query to list everything.";
+                $hidden = array_filter($this->registry->all(), fn (Tool $t) => str_contains($t->name, $query) && !$ctx->hasScope($t->scope));
+
+                return "No usable function matches \"$query\"." . ($hidden !== []
+                    ? ' Matching functions exist but need scopes this connection was not granted: ' . implode(', ', array_unique(array_map(fn (Tool $t) => $t->scope, $hidden))) . '.'
+                    : ' Call search with an empty query to list everything.');
             }
         }
 
@@ -164,6 +168,12 @@ final class CompactTools
     private function runScript(string $code, ToolContext $ctx, bool $readOnly): mixed
     {
         $allowed = [];
+        foreach ($this->registry->all() as $tool) {
+            if ($tool->visible && !($tool->visible)($ctx)) {
+                continue;
+            }
+            $allowed[$tool->name] = "{$tool->name} needs the \"{$tool->scope}\" scope, which this connection was not granted. Ask the user to reconnect and allow it.";
+        }
         foreach ($this->registry->available($ctx) as $tool) {
             $allowed[$tool->name] = !$readOnly || $tool->readOnly;
         }

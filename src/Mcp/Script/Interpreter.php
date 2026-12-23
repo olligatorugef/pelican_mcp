@@ -36,7 +36,7 @@ final class Interpreter
     private const GLOBALS = ['print', 'len', 'keys', 'values', 'pick', 'sum', 'wait', 'parseInt', 'parseFloat', 'Number', 'String', 'Boolean', 'isNaN'];
 
     /**
-     * @param  array<string, bool>  $tools  tool name => allowed in this mode
+     * @param  array<string, bool|string>  $tools  tool name => allowed in this mode, or the reason it cannot be used
      * @param  Closure(string, array): mixed  $invoke  runs a tool, throws ToolException on failure
      */
     public function __construct(
@@ -555,6 +555,9 @@ final class Interpreter
 
     private function callTool(string $name, array $args, ?int $line): mixed
     {
+        if (is_string($this->tools[$name])) {
+            $this->fail($this->tools[$name], $line);
+        }
         if (!$this->tools[$name]) {
             $this->fail("$name changes things on the panel and cannot run here." . ($this->otherModeHint ? ' ' . $this->otherModeHint : ''), $line);
         }

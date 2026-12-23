@@ -4,18 +4,16 @@ namespace Xolli\PelicanMcp\Filament\App\Pages;
 
 use App\Models\User;
 use Filament\Facades\Filament;
-use Filament\Forms\Components\CheckboxList;
-use Filament\Forms\Components\Radio;
-use Filament\Forms\Components\Select;
 use Filament\Pages\SimplePage;
-use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Width;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Locked;
+use Xolli\PelicanMcp\Filament\Concerns\ScopeFields;
 use Xolli\PelicanMcp\Http\Controllers\MetadataController;
 use Xolli\PelicanMcp\Models\McpAuthCode;
+use Xolli\PelicanMcp\Models\McpToken;
 use Xolli\PelicanMcp\Support\ClientResolver;
 use Xolli\PelicanMcp\Support\RedirectUri;
 use Xolli\PelicanMcp\Support\Scopes;
@@ -26,6 +24,8 @@ use Xolli\PelicanMcp\Support\TokenIssuer;
  */
 class AuthorizeMcp extends SimplePage
 {
+    use ScopeFields;
+
     protected string $view = 'pelican-mcp::authorize';
 
     #[Locked]
@@ -123,49 +123,34 @@ class AuthorizeMcp extends SimplePage
         $grantable = Scopes::grantableBy($user);
         $requested = Scopes::parse(is_string($q['scope'] ?? null) ? $q['scope'] : null);
 
-        // Clients usually request every advertised scope; the user decides below.
-        $this->requestedScopes = array_values(array_intersect($requested ?: Scopes::all(), $grantable));
+        // Every scope the user may grant is offered: the user decides, whatever the client asked.
+        $this->requestedScopes = $grantable;
+
+        // Reconnecting the same app: start from what was granted last time.
+        $previous = McpToken::query()->where('user_id', $user->id)->where('client_id', $client->id)->latest('id')->first();
+        $presets = self::scopePresets($grantable);
+
+        if ($previous) {
+            $scopes = array_values(array_intersect($previous->scopes ?? [], $grantable));
+        } elseif ($requested !== [] && $requested !== Scopes::all()) {
+            $scopes = array_values(array_intersect($requested, $grantable));
+        } else {
+            $scopes = $presets['manage'] ?? $presets['full'];
+        }
 
         $this->form->fill([
-            'scopes' => array_values(array_intersect($this->requestedScopes, [Scopes::SERVERS_READ, Scopes::POWER, Scopes::CONSOLE, Scopes::FILES_READ])) ?: array_values(array_intersect(Scopes::DEFAULT, $grantable)),
-            'server_access' => 'all',
-            'servers' => [],
+            'preset' => self::presetFor($scopes, $grantable),
+            'scopes' => $scopes,
+            'server_access' => $previous?->server_ids !== null && $previous ? 'selected' : 'all',
+            'servers' => $previous?->server_ids ? array_map('strval', $previous->server_ids) : [],
         ]);
     }
 
     public function form(Schema $schema): Schema
     {
-        $definitions = Scopes::definitions();
-        $options = [];
-        $descriptions = [];
-        foreach ($this->requestedScopes as $scope) {
-            $risk = $definitions[$scope]['risk'];
-            $options[$scope] = $definitions[$scope]['label'] . ($risk === 'critical' || $risk === 'high' ? ' ⚠' : '');
-            $descriptions[$scope] = $definitions[$scope]['description'];
-        }
-
         return $schema->statePath('data')->components([
-            CheckboxList::make('scopes')
-                ->label(trans('pelican-mcp::strings.authorize.permissions'))
-                ->options($options)
-                ->descriptions($descriptions)
-                ->bulkToggleable()
-                ->required(),
-            Radio::make('server_access')
-                ->label(trans('pelican-mcp::strings.authorize.server_access'))
-                ->options([
-                    'all' => trans('pelican-mcp::strings.authorize.all_servers'),
-                    'selected' => trans('pelican-mcp::strings.authorize.selected_servers'),
-                ])
-                ->live()
-                ->required(),
-            Select::make('servers')
-                ->label(trans('pelican-mcp::strings.authorize.servers'))
-                ->multiple()
-                ->searchable()
-                ->options(fn () => Filament::auth()->user()?->accessibleServers()->orderBy('servers.name')->limit(500)->pluck('servers.name', 'servers.id')->all() ?? [])
-                ->visible(fn (Get $get) => $get('server_access') === 'selected')
-                ->required(fn (Get $get) => $get('server_access') === 'selected'),
+            ...self::scopeFields($this->requestedScopes),
+            ...self::serverFields(fn () => Filament::auth()->user()?->accessibleServers()->orderBy('servers.name')->limit(500)->pluck('servers.name', 'servers.id')->all() ?? []),
         ]);
     }
 

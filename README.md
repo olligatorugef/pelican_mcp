@@ -44,7 +44,8 @@ Prefer one tool per action? Choose **Full** or **Both** in the plugin settings, 
   - Protected Resource Metadata (RFC 9728) and Authorization Server Metadata (RFC 8414) discovery, token revocation (RFC 7009).
   - Consent screen behind the panel's own login and 2FA.
 - **Personal tokens** (`pmcp_…`) for Claude Code, Cursor, scripts, with expiry.
-- **Fine-grained consent**: the user picks the scopes *and* the servers (all, or a selection).
+- **Fine-grained consent**: one-click presets (*Read only*, *Manage my servers*, *Everything*) or scope by scope, plus the servers (all, or a selection). Every scope is always offered, whatever the client requests, and reconnecting an app starts from what it had before.
+- **Edit permissions later**: change the scopes and servers of a connection from **AI connections**, without reconnecting the AI app.
 - **Never more than the user**: every tool also checks the user's real panel permission on the server (owner, subuser permissions, admin roles and node restrictions). Admin tools are hidden from non-admins.
 - **Audit**: actions land in the server activity log, tagged `via: mcp` with the connection name.
 - Users see and revoke their connections in **AI connections** (user menu). Root admins see every connection in **Admin → Advanced → AI connections (MCP)** and can revoke all at once.

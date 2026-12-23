@@ -35,6 +35,17 @@ return [
         'admin_write_desc' => 'Créer, suspendre, redimensionner et supprimer des serveurs, créer des utilisateurs.',
     ],
 
+    'presets' => [
+        'read' => 'Lecture seule',
+        'read_desc' => 'Voir les serveurs et les fichiers. Ne modifie rien.',
+        'manage' => 'Gérer mes serveurs',
+        'manage_desc' => 'Tout sur vos serveurs : alimentation, console, fichiers, sauvegardes, bases de données, tâches, paramètres, réseau, sous-utilisateurs.',
+        'full' => 'Tout',
+        'full_desc' => 'Toutes les permissions, y compris celles d\'administration.',
+        'custom' => 'Personnalisé',
+        'custom_desc' => 'Choisissez les permissions une par une ci-dessous.',
+    ],
+
     'authorize' => [
         'title' => 'Autoriser l\'accès IA',
         'heading' => ':client veut accéder à votre compte',
@@ -92,6 +103,9 @@ return [
         'never' => 'Jamais',
         'expires' => 'Expiration',
         'created' => 'Créé',
+        'edit_permissions' => 'Modifier les permissions',
+        'permissions_saved' => 'Permissions mises à jour',
+        'permissions_saved_desc' => 'L\'app IA les utilise dès sa prochaine requête, sans reconnexion. Demandez-lui de refaire une recherche si elle ne voit pas les nouvelles fonctions.',
         'revoke' => 'Révoquer',
         'revoke_confirm' => 'L\'application perd l\'accès immédiatement.',
         'revoke_all' => 'Tout révoquer',

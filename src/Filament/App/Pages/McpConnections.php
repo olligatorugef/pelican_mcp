@@ -5,12 +5,9 @@ namespace Xolli\PelicanMcp\Filament\App\Pages;
 use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
-use Filament\Forms\Components\CheckboxList;
-use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Pages\Page;
-use Filament\Schemas\Components\Utilities\Get;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
@@ -54,7 +51,7 @@ class McpConnections extends Page implements HasTable
         return $table
             ->query(fn () => McpToken::query()->active()->with('client')->where('user_id', Filament::auth()->id()))
             ->columns(self::tokenColumns())
-            ->recordActions([self::revokeAction()])
+            ->recordActions([self::editPermissionsAction(), self::revokeAction()])
             ->defaultSort('created_at', 'desc')
             ->emptyStateHeading(trans('pelican-mcp::strings.connections.empty'))
             ->emptyStateDescription(trans('pelican-mcp::strings.connections.empty_desc'))
@@ -70,7 +67,13 @@ class McpConnections extends Page implements HasTable
                 ->label($t('create_token'))
                 ->icon('tabler-key')
                 ->visible(fn () => (bool) config('pelican-mcp.allow_personal_tokens', true))
-                ->modalWidth('2xl')
+                ->modalWidth('3xl')
+                ->fillForm(function () {
+                    $grantable = Scopes::grantableBy(Filament::auth()->user());
+                    $scopes = array_values(array_intersect(Scopes::DEFAULT, $grantable));
+
+                    return ['preset' => self::presetFor($scopes, $grantable), 'scopes' => $scopes, 'server_access' => 'all', 'expires' => '90'];
+                })
                 ->schema(function () use ($t) {
                     /** @var User $user */
                     $user = Filament::auth()->user();
@@ -79,18 +82,8 @@ class McpConnections extends Page implements HasTable
 
                     return [
                         TextInput::make('name')->label($t('token_name'))->placeholder('Claude Code')->required()->maxLength(100),
-                        CheckboxList::make('scopes')->label(trans('pelican-mcp::strings.authorize.permissions'))
-                            ->options(collect($grantable)->mapWithKeys(fn ($s) => [$s => $defs[$s]['label']])->all())
-                            ->descriptions(collect($grantable)->mapWithKeys(fn ($s) => [$s => $defs[$s]['description']])->all())
-                            ->default(array_values(array_intersect(Scopes::DEFAULT, $grantable)))
-                            ->bulkToggleable()->columns(2)->required(),
-                        Radio::make('server_access')->label(trans('pelican-mcp::strings.authorize.server_access'))
-                            ->options(['all' => trans('pelican-mcp::strings.authorize.all_servers'), 'selected' => trans('pelican-mcp::strings.authorize.selected_servers')])
-                            ->default('all')->live()->required(),
-                        Select::make('servers')->label(trans('pelican-mcp::strings.authorize.servers'))->multiple()->searchable()
-                            ->options(fn () => $user->accessibleServers()->orderBy('servers.name')->limit(500)->pluck('servers.name', 'servers.id')->all())
-                            ->visible(fn (Get $get) => $get('server_access') === 'selected')
-                            ->required(fn (Get $get) => $get('server_access') === 'selected'),
+                        ...self::scopeFields($grantable),
+                        ...self::serverFields(fn () => $user->accessibleServers()->orderBy('servers.name')->limit(500)->pluck('servers.name', 'servers.id')->all()),
                         Select::make('expires')->label($t('expires'))
                             ->options(['30' => $t('days_30'), '90' => $t('days_90'), '365' => $t('days_365'), 'never' => $t('never')])
                             ->default('90')->required(),

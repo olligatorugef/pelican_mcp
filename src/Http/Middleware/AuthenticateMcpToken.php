@@ -60,7 +60,8 @@ class AuthenticateMcpToken
     private function unauthorized(string $error, string $description): JsonResponse
     {
         $metadata = url('/.well-known/oauth-protected-resource/mcp');
-        $scope = implode(' ', \Xolli\PelicanMcp\Support\Scopes::DEFAULT);
+        // Advertise every scope: clients request what is listed here, and the user picks on the consent screen.
+        $scope = implode(' ', \Xolli\PelicanMcp\Support\Scopes::all());
 
         return new JsonResponse(['error' => $error, 'error_description' => $description], 401, [
             'WWW-Authenticate' => sprintf('Bearer resource_metadata="%s", scope="%s", error="%s", error_description="%s"', $metadata, $scope, $error, $description),

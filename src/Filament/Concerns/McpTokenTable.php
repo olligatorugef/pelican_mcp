@@ -3,12 +3,15 @@
 namespace Xolli\PelicanMcp\Filament\Concerns;
 
 use Filament\Actions\Action;
+use Filament\Notifications\Notification;
 use Filament\Tables\Columns\TextColumn;
 use Xolli\PelicanMcp\Models\McpToken;
 use Xolli\PelicanMcp\Support\Scopes;
 
 trait McpTokenTable
 {
+    use ScopeFields;
+
     /** @return array<int, TextColumn> */
     protected static function tokenColumns(): array
     {
@@ -27,6 +30,57 @@ trait McpTokenTable
                 ->state(fn (McpToken $r) => $r->isPersonal() ? ($r->access_expires_at?->diffForHumans() ?? $t('never')) : ($r->refresh_expires_at?->diffForHumans() ?? '—')),
             TextColumn::make('created_at')->label($t('created'))->dateTime()->sortable()->toggleable(isToggledHiddenByDefault: true),
         ];
+    }
+
+    /**
+     * Change what a connection may do without reconnecting the AI app.
+     * Only the owner of the connection sees it, and only within their own rights.
+     */
+    protected static function editPermissionsAction(): Action
+    {
+        return Action::make('edit_permissions')
+            ->label(trans('pelican-mcp::strings.table.edit_permissions'))
+            ->icon('tabler-adjustments')
+            ->modalWidth('3xl')
+            ->visible(fn (McpToken $record) => $record->user_id === auth()->id() && $record->revoked_at === null)
+            ->fillForm(function (McpToken $record) {
+                $grantable = Scopes::grantableBy($record->user);
+                $scopes = array_values(array_intersect($record->scopes ?? [], $grantable));
+
+                return [
+                    'preset' => self::presetFor($scopes, $grantable),
+                    'scopes' => $scopes,
+                    'server_access' => $record->server_ids === null ? 'all' : 'selected',
+                    'servers' => array_map('strval', $record->server_ids ?? []),
+                ];
+            })
+            ->schema(fn (McpToken $record) => [
+                ...self::scopeFields(Scopes::grantableBy($record->user)),
+                ...self::serverFields(fn () => $record->user->accessibleServers()->orderBy('servers.name')->limit(500)->pluck('servers.name', 'servers.id')->all()),
+            ])
+            ->action(function (McpToken $record, array $data) {
+                if ($record->user_id !== auth()->id()) {
+                    return;
+                }
+
+                $scopes = array_values(array_intersect(Scopes::all(), $data['scopes'] ?? [], Scopes::grantableBy($record->user)));
+                if ($scopes === []) {
+                    return;
+                }
+
+                $serverIds = null;
+                if (($data['server_access'] ?? 'all') === 'selected') {
+                    $serverIds = $record->user->accessibleServers()->whereIn('servers.id', array_map('intval', $data['servers'] ?? []))
+                        ->pluck('servers.id')->map(fn ($id) => (int) $id)->all();
+                    if ($serverIds === []) {
+                        return;
+                    }
+                }
+
+                $record->forceFill(['scopes' => $scopes, 'server_ids' => $serverIds])->save();
+
+                Notification::make()->title(trans('pelican-mcp::strings.table.permissions_saved'))->body(trans('pelican-mcp::strings.table.permissions_saved_desc'))->success()->send();
+            });
     }
 
     protected static function revokeAction(): Action

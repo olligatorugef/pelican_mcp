@@ -35,6 +35,17 @@ return [
         'admin_write_desc' => 'Create, suspend, resize and delete servers, create users.',
     ],
 
+    'presets' => [
+        'read' => 'Read only',
+        'read_desc' => 'See servers and files. Changes nothing.',
+        'manage' => 'Manage my servers',
+        'manage_desc' => 'Everything on your servers: power, console, files, backups, databases, schedules, settings, network, subusers.',
+        'full' => 'Everything',
+        'full_desc' => 'All permissions, including the admin ones.',
+        'custom' => 'Custom',
+        'custom_desc' => 'Pick permissions one by one below.',
+    ],
+
     'authorize' => [
         'title' => 'Authorize AI access',
         'heading' => ':client wants to access your account',
@@ -92,6 +103,9 @@ return [
         'never' => 'Never',
         'expires' => 'Expires',
         'created' => 'Created',
+        'edit_permissions' => 'Edit permissions',
+        'permissions_saved' => 'Permissions updated',
+        'permissions_saved_desc' => 'The AI app uses them from its next request, no need to reconnect. Tell it to search again if it does not see new functions.',
         'revoke' => 'Revoke',
         'revoke_confirm' => 'The application loses access immediately.',
         'revoke_all' => 'Revoke all',

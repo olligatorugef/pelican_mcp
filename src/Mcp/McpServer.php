@@ -19,7 +19,29 @@ final class McpServer
 {
     public const SUPPORTED_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 
+    private ?CompactTools $compact = null;
+
     public function __construct(private readonly ToolRegistry $registry) {}
+
+    private function compactTools(): CompactTools
+    {
+        return $this->compact ??= new CompactTools($this->registry, $this);
+    }
+
+    /**
+     * Tools listed for this connection:
+     *  compact = search/query/execute only, full = one tool per action, all = both.
+     *
+     * @return Tool[]
+     */
+    public function listedTools(ToolContext $ctx): array
+    {
+        return match ($ctx->mode) {
+            'full' => $this->registry->available($ctx),
+            'all' => array_merge($this->compactTools()->available($ctx), $this->registry->available($ctx)),
+            default => $this->compactTools()->available($ctx),
+        };
+    }
 
     /**
      * @param  array<string, mixed>  $message
@@ -46,7 +68,7 @@ final class McpServer
             $result = match ($method) {
                 'initialize' => $this->initialize($params, $ctx),
                 'ping' => new \stdClass(),
-                'tools/list' => ['tools' => array_map(fn (Tool $t) => $t->toArray(), $this->registry->available($ctx))],
+                'tools/list' => ['tools' => array_map(fn (Tool $t) => $t->toArray(), $this->listedTools($ctx))],
                 'tools/call' => $this->callTool($params, $ctx),
                 'resources/list' => ['resources' => []],
                 'resources/templates/list' => ['resourceTemplates' => []],
@@ -85,11 +107,13 @@ final class McpServer
             'serverInfo' => [
                 'name' => 'pelican-mcp',
                 'title' => config('app.name', 'Pelican') . ' (Pelican Panel)',
-                'version' => '1.0.0',
+                'version' => '1.1.0',
             ],
             'instructions' => "You are connected to the Pelican game server panel \"" . config('app.name', 'Pelican') . "\" as user \"{$ctx->user->username}\". "
                 . "Granted scopes: $scopes. Access is limited to $restricted. "
-                . 'Start with list_servers to find server ids (the 8 character "id" field). '
+                . ($ctx->mode === 'full'
+                    ? 'Start with list_servers to find server ids (the 8 character "id" field). '
+                    : 'Use the query tool to read and execute to act: one script can chain many panel functions and should return only what is needed. Server ids are the 8 character "id" field of list_servers. ')
                 . 'Destructive actions (delete, kill, reinstall, restore) cannot be undone: confirm with the user first. '
                 . 'If a tool says a scope or permission is missing, tell the user to reconnect and grant it, or to ask the server owner.',
         ];
@@ -100,62 +124,116 @@ final class McpServer
         $name = (string) ($params['name'] ?? '');
         $args = is_array($params['arguments'] ?? null) ? $params['arguments'] : [];
 
-        $tool = $this->registry->find($name);
+        $compact = null;
+        foreach ($this->compactTools()->available($ctx) as $candidate) {
+            if ($candidate->name === $name) {
+                $compact = $candidate;
+            }
+        }
+
+        $tool = $compact ?? $this->registry->find($name);
         if (!$tool) {
             throw new JsonRpcException(-32602, "Unknown tool: $name");
         }
 
-        if (!$ctx->hasScope($tool->scope)) {
-            return $this->toolError("This connection was not granted the \"{$tool->scope}\" scope required by $name. Ask the user to reconnect and allow it.");
-        }
-
-        if ($tool->visible && !($tool->visible)($ctx)) {
-            return $this->toolError("Your panel account is not allowed to use $name.");
-        }
-
-        foreach ($tool->required as $field) {
-            if (!array_key_exists($field, $args) || $args[$field] === null || $args[$field] === '') {
-                return $this->toolError("Missing required argument \"$field\".");
-            }
-        }
-
         try {
-            $result = $ctx->withoutTenant(fn () => ($tool->handler)($args, $ctx));
-        } catch (ToolException|DisplayException $e) {
+            $result = $compact
+                ? $this->guard($name, fn () => ($compact->handler)($this->checkArgs($compact, $args), $ctx))
+                : $this->runTool($tool, $args, $ctx);
+        } catch (ToolException $e) {
             return $this->toolError($e->getMessage());
-        } catch (ValidationException $e) {
-            return $this->toolError('Invalid input: ' . implode(' ', $e->validator->errors()->all()));
-        } catch (AuthorizationException) {
-            return $this->toolError('Your panel account is not allowed to do this.');
-        } catch (ModelNotFoundException) {
-            return $this->toolError('The requested item was not found.');
-        } catch (ConnectionException) {
-            return $this->toolError('The node (Wings daemon) hosting this server could not be reached.');
-        } catch (RequestException $e) {
-            $status = $e->response->status();
-            $detail = $e->response->json('errors.0.detail') ?? $e->response->json('error') ?? '';
-
-            return $this->toolError("The node returned HTTP $status" . ($detail ? ": $detail" : '.') . ($status === 502 ? ' (is the server running?)' : ''));
-        } catch (HttpExceptionInterface $e) {
-            return $this->toolError($e->getMessage() ?: 'Request refused (HTTP ' . $e->getStatusCode() . ').');
-        } catch (Throwable $e) {
-            Log::warning('[pelican-mcp] tool ' . $name . ' failed: ' . $e->getMessage(), ['exception' => $e]);
-
-            return $this->toolError('Unexpected error while running ' . $name . ': ' . class_basename($e) . ' — ' . $e->getMessage());
         }
 
         if (is_string($result)) {
             return ['content' => [['type' => 'text', 'text' => $result]], 'isError' => false];
         }
 
-        $json = json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        // Compact mode returns minified JSON: indentation alone can cost a third of the tokens.
+        $flags = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | ($compact || $ctx->mode !== 'full' ? 0 : JSON_PRETTY_PRINT);
+        $json = (string) json_encode($result, $flags | JSON_PARTIAL_OUTPUT_ON_ERROR);
+
+        $max = (int) config('pelican-mcp.max_result_chars', 60000);
+        if ($max > 0 && strlen($json) > $max) {
+            $json = mb_strcut($json, 0, $max) . "\n[truncated: result was " . strlen($json) . ' characters. Return fewer fields or items.]';
+
+            return ['content' => [['type' => 'text', 'text' => $json]], 'isError' => false];
+        }
 
         $response = ['content' => [['type' => 'text', 'text' => $json]], 'isError' => false];
-        if (is_array($result) && !array_is_list($result)) {
+        if (!$compact && $ctx->mode === 'full' && is_array($result) && !array_is_list($result)) {
             $response['structuredContent'] = $result;
         }
 
         return $response;
+    }
+
+    /**
+     * Run one panel tool with every check (scope, account permission, arguments).
+     * Used by direct tool calls and by scripts. Throws ToolException with a readable message.
+     */
+    public function runTool(Tool $tool, array $args, ToolContext $ctx): mixed
+    {
+        $name = $tool->name;
+
+        if (!$ctx->hasScope($tool->scope)) {
+            throw new ToolException("This connection was not granted the \"{$tool->scope}\" scope required by $name. Ask the user to reconnect and allow it.");
+        }
+
+        if ($tool->visible && !($tool->visible)($ctx)) {
+            throw new ToolException("Your panel account is not allowed to use $name.");
+        }
+
+        $args = $this->checkArgs($tool, $args);
+
+        return $this->guard($name, fn () => $ctx->withoutTenant(fn () => ($tool->handler)($args, $ctx)));
+    }
+
+    /** Required arguments present, no unknown ones (a typo would otherwise be silently ignored). */
+    private function checkArgs(Tool $tool, array $args): array
+    {
+        foreach ($tool->required as $field) {
+            if (!array_key_exists($field, $args) || $args[$field] === null || $args[$field] === '') {
+                throw new ToolException("{$tool->name}: missing required argument \"$field\". Signature: " . strtok(CompactTools::signature($tool), "\n"));
+            }
+        }
+
+        $unknown = array_diff(array_keys($args), array_keys($tool->properties));
+        if ($unknown !== []) {
+            throw new ToolException("{$tool->name}: unknown argument \"" . implode('", "', $unknown) . '". Signature: ' . strtok(CompactTools::signature($tool), "\n"));
+        }
+
+        return $args;
+    }
+
+    /** Turn every failure into a ToolException with a message the model can act on. */
+    private function guard(string $name, callable $callback): mixed
+    {
+        try {
+            return $callback();
+        } catch (ToolException $e) {
+            throw $e;
+        } catch (DisplayException $e) {
+            throw new ToolException($e->getMessage());
+        } catch (ValidationException $e) {
+            throw new ToolException("$name: invalid input: " . implode(' ', $e->validator->errors()->all()));
+        } catch (AuthorizationException) {
+            throw new ToolException("$name: your panel account is not allowed to do this.");
+        } catch (ModelNotFoundException) {
+            throw new ToolException("$name: the requested item was not found.");
+        } catch (ConnectionException) {
+            throw new ToolException("$name: the node (Wings daemon) hosting this server could not be reached.");
+        } catch (RequestException $e) {
+            $status = $e->response->status();
+            $detail = $e->response->json('errors.0.detail') ?? $e->response->json('error') ?? '';
+
+            throw new ToolException("$name: the node returned HTTP $status" . ($detail ? ": $detail" : '.') . ($status === 502 ? ' (is the server running?)' : ''));
+        } catch (HttpExceptionInterface $e) {
+            throw new ToolException("$name: " . ($e->getMessage() ?: 'request refused (HTTP ' . $e->getStatusCode() . ').'));
+        } catch (Throwable $e) {
+            Log::warning('[pelican-mcp] tool ' . $name . ' failed: ' . $e->getMessage(), ['exception' => $e]);
+
+            throw new ToolException('Unexpected error while running ' . $name . ': ' . class_basename($e) . ' — ' . $e->getMessage());
+        }
     }
 
     private function toolError(string $message): array

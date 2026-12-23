@@ -16,6 +16,7 @@ final class ToolContext
     public function __construct(
         public readonly User $user,
         public readonly McpToken $token,
+        public readonly string $mode = 'compact',
     ) {}
 
     public function hasScope(string $scope): bool

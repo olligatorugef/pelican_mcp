@@ -6,6 +6,7 @@ use App\Contracts\Plugins\HasPluginSettings;
 use App\Traits\EnvironmentWriterTrait;
 use Filament\Actions\Action;
 use Filament\Contracts\Plugin;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
@@ -58,6 +59,8 @@ class PelicanMcpPlugin implements HasPluginSettings, Plugin
 
         return [
             Toggle::make('enabled')->label($t('enabled'))->helperText($t('enabled_help'))->inline(false),
+            Select::make('tool_mode')->label($t('tool_mode'))->helperText($t('tool_mode_help'))->required()->selectablePlaceholder(false)
+                ->options(['compact' => $t('mode_compact'), 'full' => $t('mode_full'), 'all' => $t('mode_all')]),
             Toggle::make('allow_dynamic_registration')->label($t('dcr'))->helperText($t('dcr_help'))->inline(false),
             Toggle::make('allow_client_metadata_documents')->label($t('cimd'))->helperText($t('cimd_help'))->inline(false),
             Toggle::make('allow_personal_tokens')->label($t('personal'))->helperText($t('personal_help'))->inline(false),
@@ -65,6 +68,7 @@ class PelicanMcpPlugin implements HasPluginSettings, Plugin
             TextInput::make('access_token_ttl')->label($t('access_ttl'))->numeric()->minValue(300)->maxValue(86400)->suffix('s')->required(),
             TextInput::make('refresh_token_ttl_days')->label($t('refresh_ttl'))->numeric()->minValue(1)->maxValue(365)->suffix($t('days'))->required(),
             TextInput::make('rate_limit')->label($t('rate_limit'))->numeric()->minValue(10)->maxValue(10000)->suffix('/min')->required(),
+            TextInput::make('script_max_calls')->label($t('script_max_calls'))->helperText($t('script_max_calls_help'))->numeric()->minValue(1)->maxValue(500)->required(),
             TextInput::make('max_file_read')->label($t('max_file_read'))->numeric()->minValue(1024)->suffix('bytes')->required(),
         ];
     }
@@ -75,6 +79,8 @@ class PelicanMcpPlugin implements HasPluginSettings, Plugin
 
         $this->writeToEnvironment([
             'PELICAN_MCP_ENABLED' => $bool($data['enabled'] ?? true),
+            'PELICAN_MCP_TOOL_MODE' => in_array($data['tool_mode'] ?? '', ['compact', 'full', 'all'], true) ? $data['tool_mode'] : 'compact',
+            'PELICAN_MCP_SCRIPT_MAX_CALLS' => (int) ($data['script_max_calls'] ?? 50),
             'PELICAN_MCP_ALLOW_DCR' => $bool($data['allow_dynamic_registration'] ?? true),
             'PELICAN_MCP_ALLOW_CIMD' => $bool($data['allow_client_metadata_documents'] ?? true),
             'PELICAN_MCP_ALLOW_PERSONAL_TOKENS' => $bool($data['allow_personal_tokens'] ?? true),

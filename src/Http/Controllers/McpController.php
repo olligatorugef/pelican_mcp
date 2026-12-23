@@ -25,7 +25,13 @@ class McpController extends Controller
             return response()->json(['jsonrpc' => '2.0', 'id' => null, 'error' => ['code' => -32700, 'message' => 'Parse error']], 400);
         }
 
-        $ctx = new ToolContext($request->user(), $request->attributes->get('mcp_token'));
+        // Tool layout: ?tools=compact|full|all on the URL, else the panel default.
+        $mode = (string) ($request->query('tools') ?: config('pelican-mcp.tool_mode', 'compact'));
+        if (!in_array($mode, ['compact', 'full', 'all'], true)) {
+            $mode = 'compact';
+        }
+
+        $ctx = new ToolContext($request->user(), $request->attributes->get('mcp_token'), $mode);
 
         $isBatch = array_is_list($payload) && $payload !== [];
         $messages = $isBatch ? $payload : [$payload];

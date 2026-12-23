@@ -105,6 +105,13 @@ return [
     'settings' => [
         'enabled' => 'Enable MCP server',
         'enabled_help' => 'Turns the /mcp endpoint and the OAuth endpoints on or off.',
+        'tool_mode' => 'Tools offered to AI clients',
+        'tool_mode_help' => 'Compact: 3 tools (search + scripts), fewest tokens. A client can force a mode with ?tools=compact|full|all on the URL.',
+        'mode_compact' => 'Compact (recommended)',
+        'mode_full' => 'Full (one tool per action)',
+        'mode_all' => 'Both',
+        'script_max_calls' => 'Max calls per script',
+        'script_max_calls_help' => 'Maximum panel actions one query/execute script may run.',
         'dcr' => 'Dynamic client registration',
         'dcr_help' => 'Needed by Claude.ai, ChatGPT and most MCP apps to connect with OAuth.',
         'cimd' => 'Client ID metadata documents',

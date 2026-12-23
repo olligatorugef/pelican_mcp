@@ -3,6 +3,38 @@
 A [Model Context Protocol](https://modelcontextprotocol.io) server for Pelican Panel.
 Connect **Claude (claude.ai, Desktop, Code), ChatGPT, Cursor, VS Code** or any MCP client to your panel and let the AI manage your game servers, **limited to exactly what you allow**.
 
+## Compact mode: 90 % fewer tokens
+
+By default the AI sees **3 tools instead of 63**:
+
+| Tool | What it does |
+|---|---|
+| `search` | Lists the panel functions this connection may use; returns argument details only when asked. |
+| `query` | Runs a **read-only** script: safe to auto-approve in your AI app. |
+| `execute` | Runs a script that may change things (power, files, backups...). |
+
+Scripts use a small JavaScript subset, so one call can chain many panel actions and return only what matters:
+
+```js
+// "Restart every running server above 90 % memory"
+for (const s of list_servers({})) {
+  const r = get_server_resources({ server: s.id })
+  if (r.state == "running" && r.memory_mb > 0.9 * s.limits.memory_mb)
+    power_action({ server: s.id, signal: "restart" })
+}
+```
+
+Measured on a panel with 87 servers and every scope granted:
+
+| | Full mode | Compact mode |
+|---|---|---|
+| Tool definitions sent with every message | ~10,300 tokens | **~1,000 tokens** |
+| "Which servers are running?" | `list_servers`: ~15,000 tokens | one `query`: a few hundred tokens |
+
+The script engine is written in plain PHP. It can only compute values and call the panel functions. It has no access to PHP, files, the network or processes. Every call still goes through the connection's scopes and the user's real permissions. Each script is limited in calls (50 by default), operations and time.
+
+Prefer one tool per action? Choose **Full** or **Both** in the plugin settings, or add `?tools=full` (or `?tools=all`) to the connector URL for a single client.
+
 ## Features
 
 - **Streamable HTTP** MCP endpoint at `https://your-panel/mcp` (protocol 2024-11-05 → 2025-11-25).
@@ -60,7 +92,7 @@ claude mcp add --transport http pelican https://your-panel/mcp --header "Authori
 
 ## Settings
 
-Admin → Plugins → Pelican MCP → Settings: enable/disable, dynamic registration, metadata documents, personal tokens, admin scopes, token lifetimes, rate limit, max file size for `read_file`. Stored as `PELICAN_MCP_*` variables in `.env`.
+Admin → Plugins → Pelican MCP → Settings: enable/disable, tool mode (compact / full / both), max calls per script, dynamic registration, metadata documents, personal tokens, admin scopes, token lifetimes, rate limit, max file size for `read_file`. Stored as `PELICAN_MCP_*` variables in `.env`.
 
 ## Extending
 

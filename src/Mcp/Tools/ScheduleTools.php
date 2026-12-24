@@ -61,6 +61,16 @@ class ScheduleTools extends ToolGroup
                 ], ['server', 'schedule', 'action'],
                 fn (array $a, ToolContext $ctx) => $this->addTask($a, $ctx)),
 
+            $this->tool('update_schedule_task', 'Update schedule task', 'Change one task of a schedule (action, payload, delay or failure behaviour). Omitted fields keep their value.',
+                Scopes::SCHEDULES, self::serverProp() + $schedule + [
+                    'task' => self::int('Task id (from list_schedules).'),
+                    'action' => self::str('Task type.', ['enum' => array_keys(app(TaskService::class)->getAll())]),
+                    'payload' => self::str('Task payload, depends on the action.'),
+                    'time_offset' => self::int('Seconds to wait after the previous task (0-900).'),
+                    'continue_on_failure' => self::bool('Continue the schedule if this task fails.'),
+                ], ['server', 'schedule', 'task'],
+                fn (array $a, ToolContext $ctx) => $this->updateTask($a, $ctx), ['idempotent' => true]),
+
             $this->tool('delete_schedule_task', 'Delete schedule task', 'Remove one task from a schedule.',
                 Scopes::SCHEDULES, self::serverProp() + $schedule + ['task' => self::int('Task id.')], ['server', 'schedule', 'task'],
                 fn (array $a, ToolContext $ctx) => $this->deleteTask($a, $ctx), ['destructive' => true]),
@@ -223,6 +233,39 @@ class ScheduleTools extends ToolGroup
         });
 
         $this->log($ctx, 'server:task.create', ['name' => $schedule->name, 'action' => $task->action, 'payload' => $task->payload], $schedule, $task);
+
+        return self::format($schedule->refresh());
+    }
+
+    private function updateTask(array $a, ToolContext $ctx): array
+    {
+        $server = $ctx->server($a['server'], SubuserPermission::ScheduleUpdate);
+        $schedule = $this->find($server, $a['schedule']);
+        $task = $schedule->tasks()->where('id', (int) $a['task'])->first();
+        if (!$task) {
+            throw new ToolException('Task not found in this schedule.');
+        }
+
+        $action = isset($a['action']) ? (string) $a['action'] : $task->action;
+        $payload = array_key_exists('payload', $a) ? (string) ($a['payload'] ?? '') : (string) $task->payload;
+
+        if ($server->backup_limit === 0 && $action === 'backup') {
+            throw new ToolException('A backup task cannot be used when the backup limit is 0.');
+        }
+
+        $schema = app(TaskService::class)->get($action);
+        if (!$schema || !$schema->canCreate($schedule, $ctx->user, $payload)) {
+            throw new ToolException(trans('server/schedule.tasks.no_permission'));
+        }
+
+        $task->forceFill([
+            'action' => $action,
+            'payload' => $payload,
+            'time_offset' => isset($a['time_offset']) ? max(0, min(900, (int) $a['time_offset'])) : $task->time_offset,
+            'continue_on_failure' => isset($a['continue_on_failure']) ? (bool) $a['continue_on_failure'] : $task->continue_on_failure,
+        ])->save();
+
+        $this->log($ctx, 'server:task.update', ['name' => $schedule->name, 'action' => $task->action, 'payload' => $task->payload], $schedule, $task);
 
         return self::format($schedule->refresh());
     }

@@ -4,17 +4,21 @@ namespace Xolli\PelicanMcp\Mcp\Tools;
 
 use App\Enums\SuspendAction;
 use App\Models\Allocation;
+use App\Models\DatabaseHost;
 use App\Models\Egg;
+use App\Models\Mount;
 use App\Models\Node;
 use App\Models\Objects\DeploymentObject;
 use App\Models\Server;
 use App\Models\User;
+use App\Repositories\Daemon\DaemonServerRepository;
 use App\Repositories\Daemon\DaemonSystemRepository;
 use App\Services\Servers\BuildModificationService;
 use App\Services\Servers\ServerCreationService;
 use App\Services\Servers\ServerDeletionService;
 use App\Services\Servers\SuspensionService;
 use App\Services\Users\UserCreationService;
+use App\Services\Users\UserUpdateService;
 use Illuminate\Support\Str;
 use Throwable;
 use Xolli\PelicanMcp\Mcp\ToolContext;
@@ -87,6 +91,26 @@ class AdminTools extends ToolGroup
             $this->tool('admin_delete_server', 'Delete server', 'Permanently delete a server and all its files. Cannot be undone: always confirm with the user, quoting the server name.',
                 Scopes::ADMIN_WRITE, self::serverProp() + ['confirm_name' => self::str('Must equal the exact server name, as a safety check.')], ['server', 'confirm_name'],
                 fn (array $a, ToolContext $ctx) => $this->deleteServer($a, $ctx), ['destructive' => true, 'visible' => $admin]),
+
+            $this->tool('admin_node_usage', 'Live node usage', 'Live load of each node: running servers, total CPU and memory used by them, and the heaviest servers. One request per node.',
+                Scopes::ADMIN_READ, ['node' => self::int('Optional node id, default all nodes.')], [],
+                fn (array $a, ToolContext $ctx) => $this->nodeUsage($a, $ctx), $ro),
+
+            $this->tool('admin_list_database_hosts', 'List database hosts', 'List the database hosts (MySQL/MariaDB servers) with their address, nodes and number of databases.',
+                Scopes::ADMIN_READ, [], [],
+                fn (array $a, ToolContext $ctx) => $this->databaseHosts($ctx), $ro),
+
+            $this->tool('admin_list_mounts', 'List mounts', 'List the mounts (host folders shared into servers) with their source, target, eggs, nodes and servers.',
+                Scopes::ADMIN_READ, [], [],
+                fn (array $a, ToolContext $ctx) => $this->mounts($ctx), $ro),
+
+            $this->tool('admin_update_user', 'Update user', 'Change the username or email of a panel user. Omitted values are unchanged.',
+                Scopes::ADMIN_WRITE, ['user' => self::str('Username, email or id of the user.'), 'username' => self::str('New username.'), 'email' => self::str('New email.')], ['user'],
+                fn (array $a, ToolContext $ctx) => $this->updateUser($a, $ctx), ['idempotent' => true, 'visible' => $admin]),
+
+            $this->tool('admin_delete_user', 'Delete user', 'Permanently delete a panel user. Refused while they own servers or if it is yourself. Cannot be undone: always confirm with the user first.',
+                Scopes::ADMIN_WRITE, ['user' => self::str('Username, email or id of the user.'), 'confirm_username' => self::str('Must equal the exact username, as a safety check.')], ['user', 'confirm_username'],
+                fn (array $a, ToolContext $ctx) => $this->deleteUser($a, $ctx), ['destructive' => true, 'visible' => $admin]),
 
             $this->tool('admin_create_user', 'Create user', 'Create a panel user. Without password, they receive an email to set one.',
                 Scopes::ADMIN_WRITE, ['email' => self::str('Email.'), 'username' => self::str('Username.'), 'password' => self::str('Optional password (min 8).')], ['email', 'username'],
@@ -324,6 +348,150 @@ class AdminTools extends ToolGroup
         ]));
 
         return ['id' => $user->id, 'username' => $user->username, 'email' => $user->email];
+    }
+
+    private function nodeUsage(array $a, ToolContext $ctx): array
+    {
+        $this->authorize($ctx, 'viewAny', Node::class);
+
+        $nodes = $ctx->user->accessibleNodes()->when(!empty($a['node']), fn ($q) => $q->whereKey((int) $a['node']))->get();
+        if ($nodes->isEmpty()) {
+            throw new ToolException('Node not found.');
+        }
+
+        return ['nodes' => $nodes->map(function (Node $node) {
+            $details = app(DaemonServerRepository::class)->setNode($node)->getAllDetails(5, 3);
+            if ($details === null) {
+                return ['id' => $node->id, 'name' => $node->name, 'reachable' => false];
+            }
+
+            $names = $node->servers()->pluck('name', 'uuid');
+            $running = collect($details)->filter(fn ($d) => in_array($d['state']->value, ['running', 'starting'], true));
+            $heaviest = $running->map(fn ($d, $uuid) => [
+                'server' => $names[$uuid] ?? $uuid,
+                'cpu_percent' => round((float) ($d['utilization']['cpu_absolute'] ?? 0), 1),
+                'memory_mb' => round(($d['utilization']['memory_bytes'] ?? 0) / 1048576),
+            ])->sortByDesc('memory_mb')->take(5)->values()->all();
+
+            return [
+                'id' => $node->id,
+                'name' => $node->name,
+                'reachable' => true,
+                'maintenance' => (bool) $node->maintenance_mode,
+                'servers_total' => count($details),
+                'servers_running' => $running->count(),
+                'cpu_used_percent' => round($running->sum(fn ($d) => (float) ($d['utilization']['cpu_absolute'] ?? 0)), 1),
+                'cpu_limit_percent' => $node->cpu ?: null,
+                'memory_used_mb' => (int) round($running->sum(fn ($d) => $d['utilization']['memory_bytes'] ?? 0) / 1048576),
+                'memory_limit_mb' => $node->memory ?: null,
+                'disk_used_mb' => (int) round(collect($details)->sum(fn ($d) => $d['utilization']['disk_bytes'] ?? 0) / 1048576),
+                'disk_limit_mb' => $node->disk ?: null,
+                'heaviest_servers' => $heaviest,
+            ];
+        })->values()->all()];
+    }
+
+    private function databaseHosts(ToolContext $ctx): array
+    {
+        $this->authorize($ctx, 'viewAny', DatabaseHost::class);
+
+        return ['database_hosts' => DatabaseHost::query()->with('nodes:id,name')->withCount('databases')->orderBy('name')->get()->map(fn (DatabaseHost $h) => [
+            'id' => $h->id,
+            'name' => $h->name,
+            'address' => $h->host . ':' . $h->port,
+            'username' => $h->username,
+            'databases' => $h->databases_count,
+            'max_databases' => $h->max_databases,
+            'nodes' => $h->nodes->pluck('name')->all(),
+        ])->values()->all()];
+    }
+
+    private function mounts(ToolContext $ctx): array
+    {
+        $this->authorize($ctx, 'viewAny', Mount::class);
+
+        return ['mounts' => Mount::query()->with(['eggs:id,name', 'nodes:id,name', 'servers:id,name'])->orderBy('name')->get()->map(fn (Mount $m) => [
+            'id' => $m->id,
+            'name' => $m->name,
+            'description' => $m->description ?: null,
+            'source' => $m->source,
+            'target' => $m->target,
+            'read_only' => (bool) $m->read_only,
+            'user_mountable' => (bool) $m->user_mountable,
+            'eggs' => $m->eggs->pluck('name')->all(),
+            'nodes' => $m->nodes->pluck('name')->all(),
+            'servers' => $m->servers->pluck('name')->all(),
+        ])->values()->all()];
+    }
+
+    private function findUser(mixed $value): User
+    {
+        $value = trim((string) $value);
+        $user = User::query()->where('username', $value)->orWhere('email', $value)
+            ->when(ctype_digit($value), fn ($q) => $q->orWhere('id', (int) $value))->first();
+        if (!$user) {
+            throw new ToolException("User \"$value\" not found. Use admin_list_users.");
+        }
+
+        return $user;
+    }
+
+    private function updateUser(array $a, ToolContext $ctx): array
+    {
+        $user = $this->findUser($a['user']);
+        $this->authorize($ctx, 'update', $user);
+
+        $data = [];
+        if (isset($a['email']) && $a['email'] !== '') {
+            $email = Str::lower((string) $a['email']);
+            if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                throw new ToolException('Invalid email.');
+            }
+            if (User::query()->where('email', $email)->whereKeyNot($user->id)->exists()) {
+                throw new ToolException('This email is already used by another user.');
+            }
+            $data['email'] = $email;
+        }
+        if (isset($a['username']) && $a['username'] !== '') {
+            $username = Str::lower((string) $a['username']);
+            if (!preg_match('/^[a-z0-9]([\w\.-]+)[a-z0-9]$/i', $username)) {
+                throw new ToolException('Invalid username.');
+            }
+            if (User::query()->where('username', $username)->whereKeyNot($user->id)->exists()) {
+                throw new ToolException('This username is already taken.');
+            }
+            $data['username'] = $username;
+        }
+        if ($data === []) {
+            throw new ToolException('Give a new "username" and/or "email".');
+        }
+
+        $user = app(UserUpdateService::class)->handle($user, $data);
+        $this->log($ctx, 'user:update', ['user' => $user->username] + $data, $user);
+
+        return ['id' => $user->id, 'username' => $user->username, 'email' => $user->email];
+    }
+
+    private function deleteUser(array $a, ToolContext $ctx): string
+    {
+        $user = $this->findUser($a['user']);
+        $this->authorize($ctx, 'delete', $user);
+
+        if ((string) $a['confirm_username'] !== $user->username) {
+            throw new ToolException("confirm_username must be exactly \"{$user->username}\".");
+        }
+        if ($user->id === $ctx->user->id) {
+            throw new ToolException('You cannot delete your own account.');
+        }
+        if ($user->servers()->exists()) {
+            throw new ToolException("{$user->username} still owns servers: transfer or delete them first.");
+        }
+
+        $name = $user->username;
+        $user->delete();
+        $this->log($ctx, 'user:delete', ['user' => $name]);
+
+        return "User \"$name\" deleted.";
     }
 
     private function authorize(ToolContext $ctx, string $ability, mixed $target): void

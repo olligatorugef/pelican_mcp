@@ -13,7 +13,7 @@ Connectez **Claude (claude.ai, Desktop, Code), ChatGPT, Cursor, VS Code** ou n'i
 
 ## Mode compact : 90 % de tokens en moins
 
-Par défaut, l'IA voit **3 outils au lieu de 63** :
+Par défaut, l'IA voit **3 outils au lieu de 71** :
 
 | Outil | Ce qu'il fait |
 |---|---|
@@ -51,6 +51,8 @@ Vous préférez un outil par action ? Choisissez **Complet** ou **Les deux** dan
   - **Enregistrement dynamique des clients** (RFC 7591) et **Client ID Metadata Documents** (MCP 2025-11-25) : les connecteurs Claude.ai / ChatGPT marchent en collant l'URL.
   - Découverte par Protected Resource Metadata (RFC 9728) et Authorization Server Metadata (RFC 8414), révocation des jetons (RFC 7009).
   - Écran d'accord derrière la connexion et la 2FA du panel.
+- **Connexions qui se ferment toutes seules** : un nouveau mot de passe déconnecte toutes les applis IA (comme les sessions du panel) ; retirer un sous-utilisateur enlève ce serveur de ses connexions (une connexion sans serveur restant est révoquée) ; un ancien refresh token réutilisé veut dire qu'il a fuité, donc toute la connexion est révoquée (30 secondes de tolérance pour les nouvelles tentatives du client).
+- **Pensé pour les IA** : `diagnose_server` vérifie un serveur en un appel (état, limites, console) et explique les problèmes connus (mémoire pleine, port déjà utilisé, mauvaise version de Java, EULA, crash, dépendance manquante, lag...) ; `send_command_and_wait` renvoie seulement ce que la commande a affiché ; `read_file` peut renvoyer les dernières lignes, une plage ou les lignes qui contiennent un texte d'un gros log.
 - **Jetons personnels** (`pmcp_…`) pour Claude Code, Cursor et les scripts, avec date d'expiration.
 - **Accord précis** : préréglages en un clic (*Lecture seule*, *Gérer mes serveurs*, *Tout*) ou scope par scope, plus les serveurs (tous, ou une sélection). Tous les scopes sont toujours proposés, quoi que demande le client, et reconnecter une app repart de ce qu'elle avait avant.
 - **Outil par outil** : la petite flèche à côté de chaque catégorie déplie ses outils, pour en désactiver un seul (par exemple *Fichiers* sans *delete_files*). Les outils désactivés sont cachés à l'IA et refusés par le serveur.
@@ -65,19 +67,19 @@ Vous préférez un outil par action ? Choisissez **Complet** ou **Les deux** dan
 
 | Scope | Outils |
 |---|---|
-| `servers:read` | `list_servers`, `get_server`, `get_server_resources`, `get_activity_log`, `get_startup` |
+| `servers:read` | `list_servers`, `get_server`, `get_server_resources`, `get_activity_log`, `get_startup`, `diagnose_server` |
 | `servers:power` | `power_action` (start / stop / restart / kill) |
-| `servers:console` | `send_command`, `read_console` |
+| `servers:console` | `send_command`, `send_command_and_wait`, `read_console` |
 | `files:read` | `list_files`, `read_file`, `search_files`, `get_file_download_url` |
 | `files:write` | `write_file`, `create_folder`, `rename_files`, `copy_file`, `delete_files`, `compress_files`, `decompress_file`, `chmod_files`, `pull_file`, `get_file_upload_url` |
 | `backups` | `list_backups`, `create_backup`, `restore_backup`, `delete_backup`, `toggle_backup_lock`, `get_backup_download_url` |
 | `databases` | `list_databases`, `create_database`, `rotate_database_password`, `delete_database` |
-| `schedules` | `list_schedules`, `create_schedule`, `update_schedule`, `delete_schedule`, `run_schedule`, `add_schedule_task`, `delete_schedule_task` |
+| `schedules` | `list_schedules`, `create_schedule`, `update_schedule`, `delete_schedule`, `run_schedule`, `add_schedule_task`, `update_schedule_task`, `delete_schedule_task` |
 | `settings` | `rename_server`, `set_server_description`, `update_startup_variable`, `set_docker_image`, `reinstall_server` |
 | `network` | `list_allocations`, `add_allocation`, `set_primary_allocation`, `set_allocation_notes`, `remove_allocation` |
 | `users` | `list_subuser_permissions`, `list_subusers`, `add_subuser`, `update_subuser`, `remove_subuser` |
-| `admin:read` | `admin_overview`, `admin_list_nodes`, `admin_list_users`, `admin_list_eggs`, `admin_list_free_allocations` |
-| `admin:write` | `admin_suspend_server`, `admin_update_server_limits`, `admin_create_server`, `admin_delete_server`, `admin_create_user` |
+| `admin:read` | `admin_overview`, `admin_list_nodes`, `admin_list_users`, `admin_list_eggs`, `admin_list_free_allocations`, `admin_node_usage`, `admin_list_database_hosts`, `admin_list_mounts` |
+| `admin:write` | `admin_suspend_server`, `admin_update_server_limits`, `admin_create_server`, `admin_delete_server`, `admin_create_user`, `admin_update_user`, `admin_delete_user` |
 
 ## Connexion
 

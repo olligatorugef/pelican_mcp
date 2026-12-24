@@ -17,6 +17,7 @@ use Xolli\PelicanMcp\Http\Middleware\McpCors;
 use Xolli\PelicanMcp\Mcp\McpServer;
 use Xolli\PelicanMcp\Mcp\ToolRegistry;
 use Xolli\PelicanMcp\Support\McpActivity;
+use Xolli\PelicanMcp\Support\McpRevocation;
 
 class PelicanMcpServiceProvider extends ServiceProvider
 {
@@ -30,6 +31,9 @@ class PelicanMcpServiceProvider extends ServiceProvider
     {
         // What an AI does through MCP is marked in the activity log.
         McpActivity::register();
+
+        // Connections end when the password changes or the server access is removed.
+        McpRevocation::register();
 
         RateLimiter::for('pelican-mcp', function (Request $request) {
             $key = $request->bearerToken() ? 't:' . hash('sha256', $request->bearerToken()) : 'ip:' . $request->ip();

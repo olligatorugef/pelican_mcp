@@ -108,8 +108,22 @@ class TokenController extends Controller
         }
 
         return DB::transaction(function () use ($client, $refresh) {
+            $hash = TokenIssuer::hash($refresh);
+
             /** @var McpToken|null $token */
-            $token = McpToken::with('user')->where('refresh_token_hash', TokenIssuer::hash($refresh))->lockForUpdate()->first();
+            $token = McpToken::with('user')->where('refresh_token_hash', $hash)->lockForUpdate()->first();
+
+            if (!$token && ($reused = McpToken::where('previous_refresh_token_hash', $hash)->whereNull('revoked_at')->lockForUpdate()->first())) {
+                // Right after a rotation the client may retry with the old token: refuse without punishing it.
+                if ($reused->refreshed_at !== null && $reused->refreshed_at->gt(now()->subSeconds(TokenIssuer::REFRESH_REUSE_GRACE))) {
+                    return $this->error('invalid_grant', 'This refresh token was just used. Use the new one.');
+                }
+
+                // Later, an old refresh token means someone else holds a copy: end the connection for everyone.
+                $reused->revoke();
+
+                return $this->error('invalid_grant', 'This refresh token was already used: the connection has been revoked for safety. Please reconnect.');
+            }
 
             if (!$token || $token->revoked_at !== null || $token->client_id !== $client->id) {
                 return $this->error('invalid_grant', 'The refresh token is invalid or has been revoked.');

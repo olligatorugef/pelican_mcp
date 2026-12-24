@@ -83,13 +83,18 @@ final class TokenIssuer
         $token->forceFill([
             'token_prefix' => substr($access, 0, 12),
             'access_token_hash' => self::hash($access),
+            'previous_refresh_token_hash' => $token->refresh_token_hash,
             'refresh_token_hash' => self::hash($refresh),
             'access_expires_at' => now()->addSeconds(self::accessTtl()),
             'refresh_expires_at' => now()->addDays(self::refreshTtlDays()),
+            'refreshed_at' => now(),
         ])->save();
 
         return ['access_token' => $access, 'refresh_token' => $refresh];
     }
+
+    /** Seconds during which the refresh token just replaced may still come back (a client retrying a lost answer). */
+    public const REFRESH_REUSE_GRACE = 30;
 
     public static function accessTtl(): int
     {

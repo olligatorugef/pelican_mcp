@@ -17,11 +17,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $token_prefix
  * @property string $access_token_hash
  * @property string|null $refresh_token_hash
+ * @property string|null $previous_refresh_token_hash
  * @property array<int, string> $scopes
  * @property array<int, string>|null $disabled_tools
  * @property array<int, int>|null $server_ids
  * @property \Carbon\Carbon|null $access_expires_at
  * @property \Carbon\Carbon|null $refresh_expires_at
+ * @property \Carbon\Carbon|null $refreshed_at
  * @property \Carbon\Carbon|null $last_used_at
  * @property string|null $last_used_ip
  * @property \Carbon\Carbon|null $revoked_at
@@ -34,7 +36,7 @@ class McpToken extends Model
 
     protected $guarded = [];
 
-    protected $hidden = ['access_token_hash', 'refresh_token_hash'];
+    protected $hidden = ['access_token_hash', 'refresh_token_hash', 'previous_refresh_token_hash'];
 
     protected function casts(): array
     {
@@ -44,6 +46,7 @@ class McpToken extends Model
             'disabled_tools' => 'array',
             'access_expires_at' => 'datetime',
             'refresh_expires_at' => 'datetime',
+            'refreshed_at' => 'datetime',
             'last_used_at' => 'datetime',
             'revoked_at' => 'datetime',
         ];

@@ -23,8 +23,14 @@ class FileTools extends ToolGroup
                 Scopes::FILES_READ, self::serverProp() + ['directory' => self::str('Directory path, default "/".')], ['server'],
                 fn (array $a, ToolContext $ctx) => $this->listFiles($a, $ctx), ['readOnly' => true]),
 
-            $this->tool('read_file', 'Read file', 'Read the content of a text file (configs, logs, scripts...). Large files are truncated.',
-                Scopes::FILES_READ, self::serverProp() + ['path' => self::str('File path, e.g. "/server.properties".')], ['server', 'path'],
+            $this->tool('read_file', 'Read file', 'Read the content of a text file (configs, logs, scripts...). Large files are truncated. To save tokens on big logs, use "tail" (last lines), "start_line" + "max_lines" (a range) or "grep" (only matching lines, with their numbers).',
+                Scopes::FILES_READ, self::serverProp() + [
+                    'path' => self::str('File path, e.g. "/server.properties".'),
+                    'tail' => self::int('Only return the last N lines (1-5000).'),
+                    'start_line' => self::int('First line to return, counted from 1.'),
+                    'max_lines' => self::int('Number of lines to return from start_line (1-5000).'),
+                    'grep' => self::str('Only return the lines containing this text (case insensitive), with their line numbers. Max 500 matches.'),
+                ], ['server', 'path'],
                 fn (array $a, ToolContext $ctx) => $this->readFile($a, $ctx), ['readOnly' => true]),
 
             $this->tool('search_files', 'Search files', 'Search file names (and paths) matching a term inside a directory.',
@@ -122,11 +128,56 @@ class FileTools extends ToolGroup
 
         $this->log($ctx, 'server:file.read', ['file' => $path]);
 
+        if (isset($a['tail']) || isset($a['start_line']) || isset($a['max_lines']) || (isset($a['grep']) && $a['grep'] !== '')) {
+            return self::sliceLines($path, $content, $a);
+        }
+
         return [
             'path' => $path,
             'size_bytes' => strlen($content),
             'truncated' => $truncated,
             'content' => $truncated ? mb_strcut($content, 0, $max) : $content,
+        ];
+    }
+
+    private static function sliceLines(string $path, string $content, array $a): array
+    {
+        $all = preg_split('/\r\n|\n|\r/', $content) ?: [];
+        if ($all !== [] && end($all) === '') {
+            array_pop($all);
+        }
+        $total = count($all);
+
+        if (isset($a['grep']) && $a['grep'] !== '') {
+            $needle = mb_strtolower((string) $a['grep']);
+            $matches = [];
+            foreach ($all as $i => $line) {
+                if (str_contains(mb_strtolower($line), $needle)) {
+                    $matches[] = ['line' => $i + 1, 'text' => mb_substr($line, 0, 1000)];
+                    if (count($matches) >= 500) {
+                        break;
+                    }
+                }
+            }
+
+            return ['path' => $path, 'total_lines' => $total, 'grep' => (string) $a['grep'], 'match_count' => count($matches), 'matches' => $matches];
+        }
+
+        if (isset($a['tail'])) {
+            $count = max(1, min(5000, (int) $a['tail']));
+            $start = max(0, $total - $count);
+        } else {
+            $start = max(0, (int) ($a['start_line'] ?? 1) - 1);
+            $count = max(1, min(5000, (int) ($a['max_lines'] ?? 200)));
+        }
+        $lines = array_slice($all, $start, $count);
+
+        return [
+            'path' => $path,
+            'total_lines' => $total,
+            'from_line' => $lines === [] ? null : $start + 1,
+            'to_line' => $lines === [] ? null : $start + count($lines),
+            'content' => implode("\n", $lines),
         ];
     }
 

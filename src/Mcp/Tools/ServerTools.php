@@ -66,6 +66,18 @@ class ServerTools extends ToolGroup
                 ['server'],
                 fn (array $a, ToolContext $ctx) => $this->console($a, $ctx),
                 ['readOnly' => true]),
+            $this->tool('whoami', 'Who am I', 'The panel account behind this connection, whether it is an admin, the connection name, its scopes, its server restriction and how many servers it can reach. Useful to know what is possible before acting.',
+                Scopes::SERVERS_READ, [], [],
+                fn (array $a, ToolContext $ctx) => $this->whoami($ctx),
+                ['readOnly' => true]),
+
+            $this->tool('wait_for_state', 'Wait for server state', 'Wait until a server reaches a state (e.g. "running" after a start, "offline" after a stop), up to 50 seconds. Returns the state reached and how long it took.',
+                Scopes::SERVERS_READ,
+                self::serverProp() + ['state' => self::str('State to wait for.', ['enum' => ['running', 'offline', 'starting', 'stopping']]), 'timeout' => self::int('Max seconds to wait, 5-50. Default 40.')],
+                ['server', 'state'],
+                fn (array $a, ToolContext $ctx) => $this->waitForState($a, $ctx),
+                ['readOnly' => true]),
+
             $this->tool('send_command_and_wait', 'Send command and get its output', 'Send a console command, wait a moment and return only the console lines printed after it (e.g. the answer to "list", "tps", "status"). Saves a read_console call.',
                 Scopes::CONSOLE,
                 self::serverProp() + ['command' => self::str('The console command.'), 'wait_seconds' => self::int('Seconds to wait for the output, 1-15. Default 2.')],
@@ -79,6 +91,54 @@ class ServerTools extends ToolGroup
                 ['server'],
                 fn (array $a, ToolContext $ctx) => $this->diagnose($a, $ctx),
                 ['readOnly' => true]),
+        ];
+    }
+
+    private function whoami(ToolContext $ctx): array
+    {
+        $t = $ctx->token;
+
+        return [
+            'username' => $ctx->user->username,
+            'email' => $ctx->user->email,
+            'is_admin' => $ctx->user->isAdmin(),
+            'is_root_admin' => $ctx->user->isRootAdmin(),
+            'connection' => $t->name,
+            'connection_type' => $t->isPersonal() ? 'personal token' : 'app sign-in (OAuth)',
+            'scopes' => array_values($t->scopes ?? []),
+            'disabled_tools' => array_values($t->disabled_tools ?? []),
+            'limited_to_servers' => $t->server_ids === null ? null : $ctx->servers()->pluck('servers.uuid_short')->all(),
+            'reachable_servers' => $ctx->servers()->count('servers.id'),
+            'expires_at' => $t->isPersonal() ? $t->access_expires_at?->toIso8601String() : $t->refresh_expires_at?->toIso8601String(),
+        ];
+    }
+
+    private function waitForState(array $a, ToolContext $ctx): array
+    {
+        $server = $ctx->server($a['server'], null, false);
+        $target = (string) $a['state'];
+        $timeout = max(5, min(50, (int) ($a['timeout'] ?? 40)));
+        $started = microtime(true);
+        $state = 'unknown';
+
+        while (true) {
+            $server->forgetStatus();
+            $details = app(DaemonServerRepository::class)->setServer($server)->getDetailsIfAnswered(3);
+            $state = $details['state'] ?? ($details['utilization']['state'] ?? 'unknown');
+            $elapsed = microtime(true) - $started;
+
+            if ($state === $target || $elapsed >= $timeout) {
+                break;
+            }
+            usleep(2_000_000);
+        }
+
+        return [
+            'server' => $server->name,
+            'state' => $state,
+            'reached' => $state === $target,
+            'waited_seconds' => (int) round(microtime(true) - $started),
+            'hint' => $state === $target ? null : 'Not reached yet: call wait_for_state again, or diagnose_server if it is stuck.',
         ];
     }
 

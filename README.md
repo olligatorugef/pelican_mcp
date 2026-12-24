@@ -13,7 +13,7 @@ Connect **Claude (claude.ai, Desktop, Code), ChatGPT, Cursor, VS Code** or any M
 
 ## Compact mode: 90 % fewer tokens
 
-By default the AI sees **3 tools instead of 71**:
+By default the AI sees **3 tools instead of 81**:
 
 | Tool | What it does |
 |---|---|
@@ -52,7 +52,7 @@ Prefer one tool per action? Choose **Full** or **Both** in the plugin settings, 
   - Protected Resource Metadata (RFC 9728) and Authorization Server Metadata (RFC 8414) discovery, token revocation (RFC 7009).
   - Consent screen behind the panel's own login and 2FA.
 - **Connections that end on their own**: a new password signs every AI app out (like panel sessions); removing a subuser takes that server out of their connections (a connection left with no server is revoked); an old refresh token used again means it leaked, so the whole connection is revoked (30 second grace for client retries).
-- **Made for AIs**: `diagnose_server` checks a server in one call (state, limits, console) and explains known problems (out of memory, port in use, wrong Java, EULA, crash, missing dependency, lag...); `send_command_and_wait` returns only what the command printed; `read_file` can return the last lines, a range or the matching lines of a big log.
+- **Made for AIs**: `diagnose_server` checks a server in one call (state, limits, console) and explains known problems (out of memory, port in use, wrong Java, EULA, crash, missing dependency, lag...); `send_command_and_wait` returns only what the command printed; `read_file` can return the last lines, a range or the matching lines of a big log. `edit_file` replaces a piece of a file without sending it all back, `set_config_value` changes one setting (.properties, .env, .ini, .toml, .yml) and `wait_for_state` waits until a server is up or down.
 - **Personal tokens** (`pmcp_…`) for Claude Code, Cursor, scripts, with expiry.
 - **Fine-grained consent**: one-click presets (*Read only*, *Manage my servers*, *Everything*) or scope by scope, plus the servers (all, or a selection). Every scope is always offered, whatever the client requests, and reconnecting an app starts from what it had before.
 - **Tool by tool**: the small arrow next to each category opens its tools, to turn single ones off (for example *Files* without *delete_files*). Turned-off tools are hidden from the AI and refused by the server.
@@ -67,19 +67,19 @@ Prefer one tool per action? Choose **Full** or **Both** in the plugin settings, 
 
 | Scope | Tools |
 |---|---|
-| `servers:read` | `list_servers`, `get_server`, `get_server_resources`, `get_activity_log`, `get_startup`, `diagnose_server` |
+| `servers:read` | `list_servers`, `get_server`, `get_server_resources`, `get_activity_log`, `get_startup`, `diagnose_server`, `wait_for_state`, `whoami` |
 | `servers:power` | `power_action` (start / stop / restart / kill) |
 | `servers:console` | `send_command`, `send_command_and_wait`, `read_console` |
 | `files:read` | `list_files`, `read_file`, `search_files`, `get_file_download_url` |
-| `files:write` | `write_file`, `create_folder`, `rename_files`, `copy_file`, `delete_files`, `compress_files`, `decompress_file`, `chmod_files`, `pull_file`, `get_file_upload_url` |
+| `files:write` | `write_file`, `edit_file`, `set_config_value`, `create_folder`, `rename_files`, `copy_file`, `delete_files`, `compress_files`, `decompress_file`, `chmod_files`, `pull_file`, `get_file_upload_url` |
 | `backups` | `list_backups`, `create_backup`, `restore_backup`, `delete_backup`, `toggle_backup_lock`, `get_backup_download_url` |
 | `databases` | `list_databases`, `create_database`, `rotate_database_password`, `delete_database` |
 | `schedules` | `list_schedules`, `create_schedule`, `update_schedule`, `delete_schedule`, `run_schedule`, `add_schedule_task`, `update_schedule_task`, `delete_schedule_task` |
 | `settings` | `rename_server`, `set_server_description`, `update_startup_variable`, `set_docker_image`, `reinstall_server` |
 | `network` | `list_allocations`, `add_allocation`, `set_primary_allocation`, `set_allocation_notes`, `remove_allocation` |
 | `users` | `list_subuser_permissions`, `list_subusers`, `add_subuser`, `update_subuser`, `remove_subuser` |
-| `admin:read` | `admin_overview`, `admin_list_nodes`, `admin_list_users`, `admin_list_eggs`, `admin_list_free_allocations`, `admin_node_usage`, `admin_list_database_hosts`, `admin_list_mounts` |
-| `admin:write` | `admin_suspend_server`, `admin_update_server_limits`, `admin_create_server`, `admin_delete_server`, `admin_create_user`, `admin_update_user`, `admin_delete_user` |
+| `admin:read` | `admin_overview`, `admin_list_nodes`, `admin_list_users`, `admin_list_eggs`, `admin_list_free_allocations`, `admin_list_servers`, `admin_node_usage`, `admin_list_database_hosts`, `admin_list_mounts` |
+| `admin:write` | `admin_suspend_server`, `admin_update_server_limits`, `admin_create_server`, `admin_delete_server`, `admin_create_user`, `admin_update_user`, `admin_delete_user`, `admin_change_server_owner`, `admin_set_node_maintenance`, `admin_create_allocations` |
 
 ## Connect
 

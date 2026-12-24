@@ -13,7 +13,9 @@ use App\Models\Server;
 use App\Models\User;
 use App\Repositories\Daemon\DaemonServerRepository;
 use App\Repositories\Daemon\DaemonSystemRepository;
+use App\Services\Allocations\AssignmentService;
 use App\Services\Servers\BuildModificationService;
+use App\Services\Servers\DetailsModificationService;
 use App\Services\Servers\ServerCreationService;
 use App\Services\Servers\ServerDeletionService;
 use App\Services\Servers\SuspensionService;
@@ -91,6 +93,34 @@ class AdminTools extends ToolGroup
             $this->tool('admin_delete_server', 'Delete server', 'Permanently delete a server and all its files. Cannot be undone: always confirm with the user, quoting the server name.',
                 Scopes::ADMIN_WRITE, self::serverProp() + ['confirm_name' => self::str('Must equal the exact server name, as a safety check.')], ['server', 'confirm_name'],
                 fn (array $a, ToolContext $ctx) => $this->deleteServer($a, $ctx), ['destructive' => true, 'visible' => $admin]),
+
+            $this->tool('admin_list_servers', 'List all servers', 'List every server of the panel with owner, node, egg and status, filtered by owner, node, egg, status or name.',
+                Scopes::ADMIN_READ, [
+                    'search' => self::str('Optional name filter.'),
+                    'owner' => self::str('Optional owner username or email.'),
+                    'node' => self::int('Optional node id.'),
+                    'egg' => self::int('Optional egg id.'),
+                    'status' => self::str('Optional status.', ['enum' => ['installed', 'installing', 'install_failed', 'reinstall_failed', 'suspended', 'restoring_backup']]),
+                    'limit' => self::int('Max 500, default 100.'),
+                ], [],
+                fn (array $a, ToolContext $ctx) => $this->listAllServers($a, $ctx), $ro),
+
+            $this->tool('admin_change_server_owner', 'Change server owner', 'Give a server to another user. The old owner loses access (SFTP and console sessions are cut).',
+                Scopes::ADMIN_WRITE, self::serverProp() + ['owner' => self::str('New owner username or email.')], ['server', 'owner'],
+                fn (array $a, ToolContext $ctx) => $this->changeOwner($a, $ctx), ['destructive' => true, 'visible' => $admin]),
+
+            $this->tool('admin_set_node_maintenance', 'Node maintenance mode', 'Turn maintenance mode on or off for a node (its servers show a maintenance notice and cannot be used).',
+                Scopes::ADMIN_WRITE, ['node' => self::int('Node id.'), 'enabled' => self::bool('true to turn maintenance on.')], ['node', 'enabled'],
+                fn (array $a, ToolContext $ctx) => $this->nodeMaintenance($a, $ctx), ['destructive' => true, 'idempotent' => true, 'visible' => $admin]),
+
+            $this->tool('admin_create_allocations', 'Create allocations', 'Add IP:port allocations to a node, e.g. ports ["25565", "25600-25650"] (1024-65535, 1000 ports max per range).',
+                Scopes::ADMIN_WRITE, [
+                    'node' => self::int('Node id.'),
+                    'ip' => self::str('IP address (or CIDR) of the node.'),
+                    'ports' => self::strings('Ports or ranges like "25600-25650".'),
+                    'alias' => self::str('Optional IP alias shown to users (e.g. a domain).'),
+                ], ['node', 'ip', 'ports'],
+                fn (array $a, ToolContext $ctx) => $this->createAllocations($a, $ctx), ['visible' => $admin]),
 
             $this->tool('admin_node_usage', 'Live node usage', 'Live load of each node: running servers, total CPU and memory used by them, and the heaviest servers. One request per node.',
                 Scopes::ADMIN_READ, ['node' => self::int('Optional node id, default all nodes.')], [],
@@ -348,6 +378,102 @@ class AdminTools extends ToolGroup
         ]));
 
         return ['id' => $user->id, 'username' => $user->username, 'email' => $user->email];
+    }
+
+    private function listAllServers(array $a, ToolContext $ctx): array
+    {
+        $this->authorize($ctx, 'viewAny', Server::class);
+        $limit = max(1, min(500, (int) ($a['limit'] ?? 100)));
+
+        $query = $ctx->servers()->with(['node:id,name', 'egg:id,name', 'user:id,username', 'allocation'])->orderBy('servers.name');
+        if (!empty($a['search'])) {
+            $query->where('servers.name', 'like', '%' . str_replace(['%', '_'], ['\\%', '\\_'], (string) $a['search']) . '%');
+        }
+        if (!empty($a['owner'])) {
+            $query->where('servers.owner_id', $this->findUser($a['owner'])->id);
+        }
+        if (!empty($a['node'])) {
+            $query->where('servers.node_id', (int) $a['node']);
+        }
+        if (!empty($a['egg'])) {
+            $query->where('servers.egg_id', (int) $a['egg']);
+        }
+        if (!empty($a['status'])) {
+            $a['status'] === 'installed' ? $query->whereNull('servers.status') : $query->where('servers.status', (string) $a['status']);
+        }
+
+        $total = (clone $query)->count('servers.id');
+
+        return ['total' => $total, 'shown' => min($total, $limit), 'servers' => $query->limit($limit)->get()->map(fn (Server $sv) => [
+            'id' => $sv->uuid_short,
+            'name' => $sv->name,
+            'owner' => $sv->user?->username,
+            'node' => $sv->node?->name,
+            'egg' => $sv->egg?->name,
+            'status' => $sv->status?->value ?? 'installed',
+            'address' => $sv->allocation?->address,
+            'memory_mb' => $sv->memory,
+            'disk_mb' => $sv->disk,
+            'cpu_percent' => $sv->cpu,
+        ])->values()->all()];
+    }
+
+    private function changeOwner(array $a, ToolContext $ctx): array
+    {
+        $server = $ctx->server($a['server'], null, false);
+        $this->authorize($ctx, 'update', $server);
+        $owner = $this->findUser($a['owner']);
+
+        if ($owner->id === $server->owner_id) {
+            throw new ToolException("{$owner->username} already owns {$server->name}.");
+        }
+
+        $old = $server->user?->username;
+        app(DetailsModificationService::class)->handle($server, [
+            'external_id' => $server->external_id,
+            'owner_id' => $owner->id,
+            'name' => $server->name,
+            'description' => $server->description,
+        ]);
+        $this->log($ctx, 'server:details.update', ['owner' => $owner->username, 'old_owner' => $old]);
+
+        return ['server' => $server->name, 'old_owner' => $old, 'new_owner' => $owner->username];
+    }
+
+    private function nodeMaintenance(array $a, ToolContext $ctx): array
+    {
+        $node = $ctx->user->accessibleNodes()->find((int) $a['node']);
+        if (!$node) {
+            throw new ToolException('Node not found.');
+        }
+        $this->authorize($ctx, 'update', $node);
+
+        $node->forceFill(['maintenance_mode' => (bool) $a['enabled']])->save();
+
+        return ['node' => $node->name, 'maintenance' => (bool) $node->maintenance_mode];
+    }
+
+    private function createAllocations(array $a, ToolContext $ctx): array
+    {
+        $node = $ctx->user->accessibleNodes()->find((int) $a['node']);
+        if (!$node) {
+            throw new ToolException('Node not found.');
+        }
+        $this->authorize($ctx, 'update', $node);
+
+        $ports = self::stringList($a['ports'], 'ports');
+        $data = ['allocation_ip' => trim((string) $a['ip']), 'allocation_ports' => array_map('trim', $ports)];
+        if (!empty($a['alias'])) {
+            $data['allocation_alias'] = (string) $a['alias'];
+        }
+
+        try {
+            $ids = app(AssignmentService::class)->handle($node, $data);
+        } catch (Throwable $e) {
+            throw new ToolException('Allocations not created: ' . $e->getMessage());
+        }
+
+        return ['node' => $node->name, 'created' => count($ids), 'first_ids' => array_slice($ids, 0, 20)];
     }
 
     private function nodeUsage(array $a, ToolContext $ctx): array

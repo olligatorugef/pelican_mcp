@@ -45,6 +45,23 @@ class FileTools extends ToolGroup
                 Scopes::FILES_WRITE, self::serverProp() + ['path' => self::str('File path.'), 'content' => self::str('Full new content of the file.')], ['server', 'path', 'content'],
                 fn (array $a, ToolContext $ctx) => $this->writeFile($a, $ctx), ['destructive' => true, 'idempotent' => true]),
 
+            $this->tool('edit_file', 'Edit part of a file', 'Replace a piece of text inside a file without sending the whole file back. old_text must appear exactly once (add surrounding lines to make it unique), or set replace_all. Much cheaper than read_file + write_file for a small change.',
+                Scopes::FILES_WRITE, self::serverProp() + [
+                    'path' => self::str('File path.'),
+                    'old_text' => self::str('Exact text to replace (spaces and line breaks included).'),
+                    'new_text' => self::str('Text to put instead (empty to delete old_text).'),
+                    'replace_all' => self::bool('Replace every occurrence. Default false.'),
+                ], ['server', 'path', 'old_text', 'new_text'],
+                fn (array $a, ToolContext $ctx) => $this->editFile($a, $ctx), ['destructive' => true]),
+
+            $this->tool('set_config_value', 'Set a config value', 'Change one setting in a config file and keep the rest as is: .properties / .env / .ini / .cfg / .toml ("key=value" lines) and .yml / .yaml (dotted path like "settings.max-players"). A missing key is added at the end (top level only for YAML). The value is written as given: add quotes yourself where the format needs them.',
+                Scopes::FILES_WRITE, self::serverProp() + [
+                    'path' => self::str('Config file path, e.g. "/server.properties" or "/config.yml".'),
+                    'key' => self::str('Setting name, e.g. "max-players", or a dotted path in YAML.'),
+                    'value' => self::str('New value, e.g. "20", "true" or "\"My server\"".'),
+                ], ['server', 'path', 'key', 'value'],
+                fn (array $a, ToolContext $ctx) => $this->setConfigValue($a, $ctx), ['idempotent' => true]),
+
             $this->tool('create_folder', 'Create folder', 'Create a directory.',
                 Scopes::FILES_WRITE, self::serverProp() + ['name' => self::str('Folder name (may contain sub paths).')] + $root, ['server', 'name'],
                 fn (array $a, ToolContext $ctx) => $this->createFolder($a, $ctx), ['idempotent' => true]),
@@ -179,6 +196,176 @@ class FileTools extends ToolGroup
             'to_line' => $lines === [] ? null : $start + count($lines),
             'content' => implode("\n", $lines),
         ];
+    }
+
+    private function editableContent(Server $server, string $path): string
+    {
+        $max = (int) config('panel.files.max_edit_size', 4 * 1024 * 1024);
+
+        try {
+            return $this->repo($server)->getContent($path, $max);
+        } catch (\Throwable $e) {
+            throw new ToolException("Cannot read $path: " . $e->getMessage());
+        }
+    }
+
+    private function editFile(array $a, ToolContext $ctx): array
+    {
+        $server = $this->server($ctx, $a['server'], SubuserPermission::FileUpdate);
+        if (!$ctx->user->can(SubuserPermission::FileReadContent, $server)) {
+            throw new ToolException('Editing needs the permission to read file contents too.');
+        }
+
+        $path = self::path($a['path']);
+        $old = (string) $a['old_text'];
+        $new = (string) $a['new_text'];
+        if ($old === '') {
+            throw new ToolException('old_text cannot be empty. Use write_file to create a file.');
+        }
+
+        $content = $this->editableContent($server, $path);
+        $count = substr_count($content, $old);
+
+        // Windows line endings: retry with them when the text was sent with \n.
+        if ($count === 0 && str_contains($content, "\r\n") && !str_contains($old, "\r\n")) {
+            $old = str_replace("\n", "\r\n", $old);
+            $new = str_replace("\n", "\r\n", $new);
+            $count = substr_count($content, $old);
+        }
+
+        if ($count === 0) {
+            throw new ToolException("old_text was not found in $path. Read the file (read_file with grep) and copy the text exactly.");
+        }
+        if ($count > 1 && empty($a['replace_all'])) {
+            throw new ToolException("old_text appears $count times in $path. Add surrounding lines to make it unique, or set replace_all.");
+        }
+
+        $updated = empty($a['replace_all']) ? (substr_replace($content, $new, strpos($content, $old), strlen($old))) : str_replace($old, $new, $content);
+        $this->repo($server)->putContent($path, $updated);
+        $this->log($ctx, 'server:file.write', ['file' => $path]);
+
+        return ['path' => $path, 'replacements' => empty($a['replace_all']) ? 1 : $count, 'size_bytes' => strlen($updated)];
+    }
+
+    private function setConfigValue(array $a, ToolContext $ctx): array
+    {
+        $server = $this->server($ctx, $a['server'], SubuserPermission::FileUpdate);
+        if (!$ctx->user->can(SubuserPermission::FileReadContent, $server)) {
+            throw new ToolException('Editing needs the permission to read file contents too.');
+        }
+
+        $path = self::path($a['path']);
+        $key = trim((string) $a['key']);
+        $value = (string) $a['value'];
+        if ($key === '' || preg_match('/[\r\n]/', $key . $value)) {
+            throw new ToolException('key cannot be empty, and key and value must be on one line.');
+        }
+
+        $content = $this->editableContent($server, $path);
+        $eol = str_contains($content, "\r\n") ? "\r\n" : "\n";
+        $lines = $content === '' ? [] : explode($eol, $content);
+        $yaml = (bool) preg_match('/\.ya?ml$/i', $path);
+
+        [$index, $old] = $yaml ? self::findYamlKey($lines, $key) : self::findFlatKey($lines, $key);
+
+        if ($index !== null) {
+            $line = $lines[$index];
+            $lines[$index] = $yaml
+                ? preg_replace('/^(\s*' . preg_quote(self::lastSegment($key), '/') . '\s*:)\s*.*?(\s+#.*)?$/', '${1} ' . addcslashes($value, '\\$') . '${2}', $line)
+                : preg_replace('/^(\s*' . preg_quote($key, '/') . '\s*[=:]\s*).*$/', '${1}' . addcslashes($value, '\\$'), $line);
+            $added = false;
+        } else {
+            if ($yaml && str_contains($key, '.')) {
+                throw new ToolException("\"$key\" was not found in $path. Only top level YAML keys can be added.");
+            }
+            while ($lines !== [] && end($lines) === '') {
+                array_pop($lines);
+            }
+            $lines[] = $yaml ? "$key: $value" : "$key=$value";
+            $lines[] = '';
+            $added = true;
+        }
+
+        $this->repo($server)->putContent($path, implode($eol, $lines));
+        $this->log($ctx, 'server:file.write', ['file' => $path]);
+
+        return ['path' => $path, 'key' => $key, 'old_value' => $old, 'new_value' => $value, 'added' => $added, 'note' => 'Most servers read their config at start: restart to apply.'];
+    }
+
+    /** @return array{0: int|null, 1: string|null} */
+    private static function findFlatKey(array $lines, string $key): array
+    {
+        foreach ($lines as $i => $line) {
+            if (preg_match('/^\s*' . preg_quote($key, '/') . '\s*[=:]\s*(.*)$/', $line, $m) && !preg_match('/^\s*[#;]/', $line)) {
+                return [$i, $m[1]];
+            }
+        }
+
+        return [null, null];
+    }
+
+    /** Walks a dotted path through YAML indentation. @return array{0: int|null, 1: string|null} */
+    private static function findYamlKey(array $lines, string $key): array
+    {
+        $parentIndent = -1;
+        $start = 0;
+        $end = count($lines);
+        $segments = explode('.', $key);
+
+        foreach ($segments as $depth => $segment) {
+            // Direct children are the least indented lines of the block.
+            $childIndent = null;
+            for ($i = $start; $i < $end; $i++) {
+                $trim = ltrim($lines[$i]);
+                if ($trim !== '' && !str_starts_with($trim, '#')) {
+                    $indent = strlen($lines[$i]) - strlen($trim);
+                    $childIndent = $childIndent === null ? $indent : min($childIndent, $indent);
+                }
+            }
+
+            $found = null;
+            $foundIndent = null;
+            for ($i = $start; $i < $end; $i++) {
+                if (preg_match('/^(\s*)(["\']?)' . preg_quote($segment, '/') . '\2\s*:(.*)$/', $lines[$i], $m) && strlen($m[1]) === $childIndent) {
+                    $found = $i;
+                    $foundIndent = $childIndent;
+                    $rest = $m[3];
+                    break;
+                }
+            }
+            if ($found === null) {
+                return [null, null];
+            }
+
+            if ($depth === count($segments) - 1) {
+                $value = trim(preg_replace('/\s+#.*$/', '', $rest));
+                $next = $lines[$found + 1] ?? '';
+                if ($value === '' && trim($next) !== '' && strlen($next) - strlen(ltrim($next)) > $foundIndent) {
+                    throw new ToolException("\"$key\" is a section, not a value. Give the path of a setting inside it.");
+                }
+
+                return [$found, $value];
+            }
+
+            // The block of this key: following lines indented deeper.
+            $parentIndent = $foundIndent;
+            $start = $found + 1;
+            for ($j = $start; $j < count($lines); $j++) {
+                if (trim($lines[$j]) !== '' && !str_starts_with(ltrim($lines[$j]), '#') && strlen($lines[$j]) - strlen(ltrim($lines[$j])) <= $parentIndent) {
+                    break;
+                }
+            }
+            $end = $j;
+        }
+
+        return [null, null];
+    }
+
+    private static function lastSegment(string $key): string
+    {
+        $parts = explode('.', $key);
+
+        return end($parts);
     }
 
     private function search(array $a, ToolContext $ctx): array

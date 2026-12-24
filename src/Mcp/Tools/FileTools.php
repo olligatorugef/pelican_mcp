@@ -67,6 +67,10 @@ class FileTools extends ToolGroup
                 Scopes::FILES_WRITE, self::serverProp() + $root + ['files' => ['type' => 'array', 'description' => 'List of {file, mode}.', 'items' => ['type' => 'object', 'properties' => ['file' => ['type' => 'string'], 'mode' => ['type' => 'string']], 'required' => ['file', 'mode']]]], ['server', 'files'],
                 fn (array $a, ToolContext $ctx) => $this->setEntryModes($a, $ctx), ['idempotent' => true]),
 
+            $this->tool('get_file_upload_url', 'Get file upload link', 'Create a 15 minute link to send files from the user\'s computer straight into the server (binary files too: .jar, .zip, maps...). The file does not go through the conversation: with a shell on the user\'s computer, run the returned curl command (one -F "files=@path" per file). Without a shell, give the link to the user or use write_file for text.',
+                Scopes::FILES_WRITE, self::serverProp() + ['directory' => self::str('Target directory, default "/".')], ['server'],
+                fn (array $a, ToolContext $ctx) => $this->uploadUrl($a, $ctx)),
+
             $this->tool('pull_file', 'Download file from URL', 'Make the node download a file from a public URL into the server (plugins, mods, maps...).',
                 Scopes::FILES_WRITE, self::serverProp() + ['url' => self::str('Public http(s) URL.'), 'directory' => self::str('Target directory, default "/".'), 'filename' => self::str('Optional file name.')], ['server', 'url'],
                 fn (array $a, ToolContext $ctx) => $this->pull($a, $ctx)),
@@ -257,6 +261,31 @@ class FileTools extends ToolGroup
         $this->repo($server)->chmodFiles($root, $files);
 
         return count($files) . ' permission change(s) applied.';
+    }
+
+    private function uploadUrl(array $a, ToolContext $ctx): array
+    {
+        $server = $this->server($ctx, $a['server'], SubuserPermission::FileCreate);
+        $dir = self::path($a['directory'] ?? '/');
+
+        $token = app(NodeJWTService::class)
+            ->setExpiresAt(CarbonImmutable::now()->addMinutes(15))
+            ->setScopes(NodeJwtScope::FileUpload)
+            ->setUser($ctx->user)
+            ->setClaims(['server_uuid' => $server->uuid])
+            ->handle($server->node, $ctx->user->id . $server->uuid);
+
+        $url = sprintf('%s/upload/file?token=%s&directory=%s', $server->node->getConnectionAddress(), $token->toString(), rawurlencode($dir));
+        $this->log($ctx, 'server:file.upload', ['directory' => $dir]);
+
+        return [
+            'url' => $url,
+            'directory' => $dir,
+            'method' => 'POST multipart/form-data, field "files" (repeat it for several files)',
+            'curl' => 'curl -sS -F "files=@/path/to/file" "' . $url . '"',
+            'max_size_mb' => (int) $server->node->upload_size ?: null,
+            'expires_in_minutes' => 15,
+        ];
     }
 
     private function pull(array $a, ToolContext $ctx): string

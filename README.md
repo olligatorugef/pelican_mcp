@@ -56,7 +56,8 @@ Prefer one tool per action? Choose **Full** or **Both** in the plugin settings, 
 - **Tool by tool**: the small arrow next to each category opens its tools, to turn single ones off (for example *Files* without *delete_files*). Turned-off tools are hidden from the AI and refused by the server.
 - **Edit permissions later**: change the scopes and servers of a connection from **AI connections**, without reconnecting the AI app.
 - **Never more than the user**: every tool also checks the user's real panel permission on the server (owner, subuser permissions, admin roles and node restrictions). Admin tools are hidden from non-admins.
-- **Audit**: actions land in the server activity log, tagged `via: mcp` with the connection name.
+- **Audit**: everything the AI does is marked in the activity log, the panel's own entries included: a robot icon, "via MCP · connection name" under the event, and a **Via MCP** filter.
+- **Send files from the computer**: `get_file_upload_url` gives a 15 minute upload link. An AI with a shell (Claude Code, for example) sends files straight from the computer to the server with `curl`, binary files too (.jar, .zip, maps), without going through the conversation.
 - Users see and revoke their connections in **AI connections** (user menu). Root admins see every connection in **Admin → Advanced → AI connections (MCP)** and can revoke all at once.
 - Rate limited per connection, CORS enabled for browser clients, no session/cookie on MCP endpoints.
 
@@ -68,7 +69,7 @@ Prefer one tool per action? Choose **Full** or **Both** in the plugin settings, 
 | `servers:power` | `power_action` (start / stop / restart / kill) |
 | `servers:console` | `send_command`, `read_console` |
 | `files:read` | `list_files`, `read_file`, `search_files`, `get_file_download_url` |
-| `files:write` | `write_file`, `create_folder`, `rename_files`, `copy_file`, `delete_files`, `compress_files`, `decompress_file`, `chmod_files`, `pull_file` |
+| `files:write` | `write_file`, `create_folder`, `rename_files`, `copy_file`, `delete_files`, `compress_files`, `decompress_file`, `chmod_files`, `pull_file`, `get_file_upload_url` |
 | `backups` | `list_backups`, `create_backup`, `restore_backup`, `delete_backup`, `toggle_backup_lock`, `get_backup_download_url` |
 | `databases` | `list_databases`, `create_database`, `rotate_database_password`, `delete_database` |
 | `schedules` | `list_schedules`, `create_schedule`, `update_schedule`, `delete_schedule`, `run_schedule`, `add_schedule_task`, `delete_schedule_task` |

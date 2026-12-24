@@ -56,7 +56,8 @@ Vous préférez un outil par action ? Choisissez **Complet** ou **Les deux** dan
 - **Outil par outil** : la petite flèche à côté de chaque catégorie déplie ses outils, pour en désactiver un seul (par exemple *Fichiers* sans *delete_files*). Les outils désactivés sont cachés à l'IA et refusés par le serveur.
 - **Permissions modifiables après coup** : changez les scopes et les serveurs d'une connexion depuis **Connexions IA**, sans reconnecter l'app IA.
 - **Jamais plus que l'utilisateur** : chaque outil vérifie aussi la vraie permission de l'utilisateur sur le serveur (propriétaire, permissions de sous-utilisateur, rôles admin et restrictions de node). Les outils admin sont cachés aux non-admins.
-- **Traçabilité** : les actions vont dans le journal d'activité du serveur, marquées `via: mcp` avec le nom de la connexion.
+- **Traçabilité** : tout ce que fait l'IA est marqué dans le journal d'activité, y compris les entrées du panel lui-même : une icône robot, « via MCP · nom de la connexion » sous l'événement, et un filtre **Via MCP**.
+- **Envoi de fichiers depuis le PC** : `get_file_upload_url` donne un lien d'envoi valable 15 minutes. Une IA qui a un terminal (Claude Code par exemple) envoie les fichiers directement du PC vers le serveur avec `curl`, fichiers binaires compris (.jar, .zip, maps), sans passer par la conversation.
 - Les utilisateurs voient et retirent leurs connexions dans **Connexions IA** (menu utilisateur). Les admins root voient toutes les connexions dans **Admin → Avancé → Connexions IA (MCP)** et peuvent tout retirer d'un coup.
 - Limite de débit par connexion, CORS activé pour les clients navigateur, aucune session ni cookie sur les points d'accès MCP.
 
@@ -68,7 +69,7 @@ Vous préférez un outil par action ? Choisissez **Complet** ou **Les deux** dan
 | `servers:power` | `power_action` (start / stop / restart / kill) |
 | `servers:console` | `send_command`, `read_console` |
 | `files:read` | `list_files`, `read_file`, `search_files`, `get_file_download_url` |
-| `files:write` | `write_file`, `create_folder`, `rename_files`, `copy_file`, `delete_files`, `compress_files`, `decompress_file`, `chmod_files`, `pull_file` |
+| `files:write` | `write_file`, `create_folder`, `rename_files`, `copy_file`, `delete_files`, `compress_files`, `decompress_file`, `chmod_files`, `pull_file`, `get_file_upload_url` |
 | `backups` | `list_backups`, `create_backup`, `restore_backup`, `delete_backup`, `toggle_backup_lock`, `get_backup_download_url` |
 | `databases` | `list_databases`, `create_database`, `rotate_database_password`, `delete_database` |
 | `schedules` | `list_schedules`, `create_schedule`, `update_schedule`, `delete_schedule`, `run_schedule`, `add_schedule_task`, `delete_schedule_task` |

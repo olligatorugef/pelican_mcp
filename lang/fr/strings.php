@@ -144,4 +144,9 @@ return [
         'max_file_read' => 'Taille max renvoyée par read_file',
         'saved' => 'Paramètres enregistrés',
     ],
+
+    'activity' => [
+        'via' => 'via MCP · :client',
+        'filter' => 'Via MCP',
+    ],
 ];

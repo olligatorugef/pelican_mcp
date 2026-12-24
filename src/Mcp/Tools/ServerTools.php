@@ -156,7 +156,8 @@ class ServerTools extends ToolGroup
             'actor' => $l->actor?->username ?? 'system',
             'timestamp' => $l->timestamp?->toIso8601String(),
             'ip' => ($l->actor?->is($ctx->user) || $ctx->user->can('seeIps activityLog')) ? $l->ip : null,
-            'properties' => $l->properties,
+            'via_mcp' => ($l->properties['via'] ?? null) === 'mcp' ? (string) ($l->properties['mcp_client'] ?? 'AI') : null,
+            'properties' => collect($l->properties ?? [])->except(['via', 'mcp_client'])->toArray() ?: null,
         ])->values()->all()];
     }
 

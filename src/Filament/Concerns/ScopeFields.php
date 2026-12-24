@@ -2,11 +2,14 @@
 
 namespace Xolli\PelicanMcp\Filament\Concerns;
 
-use Filament\Forms\Components\CheckboxList;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\ViewField;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use Xolli\PelicanMcp\Mcp\Tool;
+use Xolli\PelicanMcp\Mcp\ToolRegistry;
 use Xolli\PelicanMcp\Support\Scopes;
 
 /**
@@ -37,9 +40,52 @@ trait ScopeFields
         return $presets;
     }
 
-    /** @param string[] $scopes @param string[] $grantable */
-    public static function presetFor(array $scopes, array $grantable): string
+    /**
+     * Tools of each scope, for the arrow next to every category.
+     *
+     * @return array<string, array<int, array{name: string, title: string, description: string}>>
+     */
+    public static function toolsByScope(): array
     {
+        $byScope = [];
+        foreach (app(ToolRegistry::class)->all() as $tool) {
+            /** @var Tool $tool */
+            $byScope[$tool->scope][] = ['name' => $tool->name, 'title' => $tool->title, 'description' => $tool->description];
+        }
+
+        return $byScope;
+    }
+
+    /**
+     * Keep only real tools that belong to a granted scope, so the list stays small and meaningful.
+     *
+     * @param  mixed  $disabled
+     * @param  string[]  $scopes
+     * @return string[]
+     */
+    public static function cleanDisabledTools(mixed $disabled, array $scopes): array
+    {
+        if (!is_array($disabled) || $disabled === []) {
+            return [];
+        }
+
+        $valid = [];
+        foreach (self::toolsByScope() as $scope => $tools) {
+            if (in_array($scope, $scopes, true)) {
+                array_push($valid, ...array_column($tools, 'name'));
+            }
+        }
+
+        return array_values(array_intersect($valid, array_map('strval', $disabled)));
+    }
+
+    /** @param string[] $scopes @param string[] $grantable @param string[] $disabled */
+    public static function presetFor(array $scopes, array $grantable, array $disabled = []): string
+    {
+        if ($disabled !== []) {
+            return 'custom';
+        }
+
         sort($scopes);
         foreach (self::scopePresets($grantable) as $key => $preset) {
             sort($preset);
@@ -71,6 +117,16 @@ trait ScopeFields
         $descriptions['custom'] = $t('custom_desc');
 
         $ordered = array_values(array_intersect(Scopes::all(), $grantable));
+        $tools = self::toolsByScope();
+        $picker = [];
+        foreach ($ordered as $s) {
+            $picker[$s] = [
+                'label' => $defs[$s]['label'],
+                'description' => $defs[$s]['description'],
+                'warn' => in_array($defs[$s]['risk'], ['high', 'critical'], true),
+                'tools' => $tools[$s] ?? [],
+            ];
+        }
 
         return [
             Radio::make('preset')
@@ -81,17 +137,20 @@ trait ScopeFields
                 ->afterStateUpdated(function (?string $state, Set $set) use ($presets) {
                     if ($state !== null && isset($presets[$state])) {
                         $set('scopes', $presets[$state]);
+                        $set('disabled_tools', []);
                     }
                 }),
-            CheckboxList::make('scopes')
+            ViewField::make('scopes')
                 ->hiddenLabel()
-                ->options(collect($ordered)->mapWithKeys(fn ($s) => [$s => $defs[$s]['label'] . (in_array($defs[$s]['risk'], ['high', 'critical'], true) ? ' ⚠' : '')])->all())
-                ->descriptions(collect($ordered)->mapWithKeys(fn ($s) => [$s => $defs[$s]['description']])->all())
-                ->columns(2)
-                ->bulkToggleable()
+                ->view('pelican-mcp::scope-picker')
+                ->viewData(['scopes' => $picker, 'toolsLabel' => trans('pelican-mcp::strings.authorize.choose_tools')])
                 ->live()
-                ->afterStateUpdated(fn (?array $state, Set $set) => $set('preset', self::presetFor($state ?? [], $grantable)))
+                ->afterStateUpdated(fn (?array $state, Get $get, Set $set) => $set('preset', self::presetFor($state ?? [], $grantable, (array) ($get('disabled_tools') ?? []))))
                 ->required(),
+            Hidden::make('disabled_tools')
+                ->default([])
+                ->live()
+                ->afterStateUpdated(fn (?array $state, Get $get, Set $set) => $set('preset', self::presetFor((array) ($get('scopes') ?? []), $grantable, $state ?? []))),
         ];
     }
 

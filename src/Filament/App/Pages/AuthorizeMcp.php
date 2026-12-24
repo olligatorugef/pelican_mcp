@@ -132,15 +132,19 @@ class AuthorizeMcp extends SimplePage
 
         if ($previous) {
             $scopes = array_values(array_intersect($previous->scopes ?? [], $grantable));
+            $disabled = self::cleanDisabledTools($previous->disabled_tools, $scopes);
         } elseif ($requested !== [] && $requested !== Scopes::all()) {
             $scopes = array_values(array_intersect($requested, $grantable));
         } else {
             $scopes = $presets['manage'] ?? $presets['full'];
         }
 
+        $disabled ??= [];
+
         $this->form->fill([
-            'preset' => self::presetFor($scopes, $grantable),
+            'preset' => self::presetFor($scopes, $grantable, $disabled),
             'scopes' => $scopes,
+            'disabled_tools' => $disabled,
             'server_access' => $previous?->server_ids !== null && $previous ? 'selected' : 'all',
             'servers' => $previous?->server_ids ? array_map('strval', $previous->server_ids) : [],
         ]);
@@ -184,6 +188,7 @@ class AuthorizeMcp extends SimplePage
             'user_id' => $user->id,
             'scopes' => $scopes,
             'server_ids' => $serverIds,
+            'disabled_tools' => self::cleanDisabledTools($state['disabled_tools'] ?? [], $scopes) ?: null,
             'redirect_uri' => $this->redirectUri,
             'code_challenge' => $this->codeChallenge,
             'resource' => $this->resource,

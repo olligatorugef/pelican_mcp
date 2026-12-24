@@ -53,6 +53,7 @@ Prefer one tool per action? Choose **Full** or **Both** in the plugin settings, 
   - Consent screen behind the panel's own login and 2FA.
 - **Personal tokens** (`pmcp_…`) for Claude Code, Cursor, scripts, with expiry.
 - **Fine-grained consent**: one-click presets (*Read only*, *Manage my servers*, *Everything*) or scope by scope, plus the servers (all, or a selection). Every scope is always offered, whatever the client requests, and reconnecting an app starts from what it had before.
+- **Tool by tool**: the small arrow next to each category opens its tools, to turn single ones off (for example *Files* without *delete_files*). Turned-off tools are hidden from the AI and refused by the server.
 - **Edit permissions later**: change the scopes and servers of a connection from **AI connections**, without reconnecting the AI app.
 - **Never more than the user**: every tool also checks the user's real panel permission on the server (owner, subuser permissions, admin roles and node restrictions). Admin tools are hidden from non-admins.
 - **Audit**: actions land in the server activity log, tagged `via: mcp` with the connection name.
@@ -105,7 +106,7 @@ Admin → Plugins → Pelican MCP → Settings: enable/disable, tool mode (compa
 
 ## Extending
 
-Other plugins can add tools: create a class extending `Xolli\PelicanMcp\Mcp\Tools\ToolGroup` and append it to `Xolli\PelicanMcp\Mcp\ToolRegistry::$groups` in a service provider.
+Other plugins can add tools (Database Manager, Anti-VPN, System Status Monitor, VS Code and Mod Bisect do): create a class extending `Xolli\PelicanMcp\Mcp\Tools\ToolGroup` and append it to `Xolli\PelicanMcp\Mcp\ToolRegistry::$groups` in a service provider.
 
 ## Security notes
 

@@ -72,7 +72,7 @@ class McpConnections extends Page implements HasTable
                     $grantable = Scopes::grantableBy(Filament::auth()->user());
                     $scopes = array_values(array_intersect(Scopes::DEFAULT, $grantable));
 
-                    return ['preset' => self::presetFor($scopes, $grantable), 'scopes' => $scopes, 'server_access' => 'all', 'expires' => '90'];
+                    return ['preset' => self::presetFor($scopes, $grantable), 'scopes' => $scopes, 'disabled_tools' => [], 'server_access' => 'all', 'expires' => '90'];
                 })
                 ->schema(function () use ($t) {
                     /** @var User $user */
@@ -101,7 +101,7 @@ class McpConnections extends Page implements HasTable
 
                     $expires = ($data['expires'] ?? 'never') === 'never' ? null : now()->addDays((int) $data['expires']);
 
-                    [, $plain] = TokenIssuer::personal($user, $data['name'], $scopes, $serverIds, $expires);
+                    [, $plain] = TokenIssuer::personal($user, $data['name'], $scopes, $serverIds, $expires, self::cleanDisabledTools($data['disabled_tools'] ?? [], $scopes));
                     $this->newToken = $plain;
                 }),
         ];

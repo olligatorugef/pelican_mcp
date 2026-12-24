@@ -24,6 +24,12 @@ final class ToolContext
         return $this->token->hasScope($scope);
     }
 
+    /** The connection has the tool's scope and the user did not turn the tool off. */
+    public function allows(Tool $tool): bool
+    {
+        return $this->token->hasScope($tool->scope) && $this->token->allowsTool($tool->name);
+    }
+
     /** Servers the user can access AND the token is allowed to touch. */
     public function servers(): Builder
     {

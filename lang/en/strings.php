@@ -47,6 +47,7 @@ return [
     ],
 
     'authorize' => [
+        'choose_tools' => 'Choose the tools of this category',
         'title' => 'Authorize AI access',
         'heading' => ':client wants to access your account',
         'subheading' => 'It will act on :panel as you, only within what you allow below.',
@@ -91,6 +92,7 @@ return [
     ],
 
     'table' => [
+        'n_tools_off' => '{1} :count tool turned off|[2,*] :count tools turned off',
         'name' => 'Application',
         'user' => 'User',
         'type' => 'Type',

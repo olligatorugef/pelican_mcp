@@ -32,6 +32,7 @@ class McpAuthCode extends Model
         return [
             'scopes' => 'array',
             'server_ids' => 'array',
+            'disabled_tools' => 'array',
             'expires_at' => 'datetime',
         ];
     }

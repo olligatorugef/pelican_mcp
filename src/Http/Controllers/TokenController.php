@@ -94,7 +94,7 @@ class TokenController extends Controller
             // Re-check in case the user's admin status changed meanwhile.
             $scopes = array_values(array_intersect($auth->scopes, Scopes::grantableBy($user)));
 
-            $issued = TokenIssuer::oauth($user, $client, $scopes, $auth->server_ids);
+            $issued = TokenIssuer::oauth($user, $client, $scopes, $auth->server_ids, $auth->disabled_tools ?? []);
 
             return $this->tokenResponse($issued['access_token'], $issued['refresh_token'], $scopes);
         });

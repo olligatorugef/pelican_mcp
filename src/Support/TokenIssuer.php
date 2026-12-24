@@ -28,7 +28,7 @@ final class TokenIssuer
      * @param  int[]|null  $serverIds
      * @return array{0: McpToken, 1: string}
      */
-    public static function personal(User $user, string $name, array $scopes, ?array $serverIds, ?\DateTimeInterface $expiresAt): array
+    public static function personal(User $user, string $name, array $scopes, ?array $serverIds, ?\DateTimeInterface $expiresAt, array $disabledTools = []): array
     {
         $plain = self::random(self::PERSONAL_PREFIX);
 
@@ -40,6 +40,7 @@ final class TokenIssuer
             'access_token_hash' => self::hash($plain),
             'scopes' => array_values($scopes),
             'server_ids' => $serverIds ? array_values(array_map('intval', $serverIds)) : null,
+            'disabled_tools' => $disabledTools ? array_values($disabledTools) : null,
             'access_expires_at' => $expiresAt,
         ]);
 
@@ -51,7 +52,7 @@ final class TokenIssuer
      * @param  int[]|null  $serverIds
      * @return array{token: McpToken, access_token: string, refresh_token: string}
      */
-    public static function oauth(User $user, McpClient $client, array $scopes, ?array $serverIds): array
+    public static function oauth(User $user, McpClient $client, array $scopes, ?array $serverIds, array $disabledTools = []): array
     {
         $access = self::random(self::ACCESS_PREFIX);
         $refresh = self::random(self::REFRESH_PREFIX);
@@ -65,6 +66,7 @@ final class TokenIssuer
             'refresh_token_hash' => self::hash($refresh),
             'scopes' => array_values($scopes),
             'server_ids' => $serverIds ? array_values(array_map('intval', $serverIds)) : null,
+            'disabled_tools' => $disabledTools ? array_values($disabledTools) : null,
             'access_expires_at' => now()->addSeconds(self::accessTtl()),
             'refresh_expires_at' => now()->addDays(self::refreshTtlDays()),
         ]);

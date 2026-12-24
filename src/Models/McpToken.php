@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $access_token_hash
  * @property string|null $refresh_token_hash
  * @property array<int, string> $scopes
+ * @property array<int, string>|null $disabled_tools
  * @property array<int, int>|null $server_ids
  * @property \Carbon\Carbon|null $access_expires_at
  * @property \Carbon\Carbon|null $refresh_expires_at
@@ -40,6 +41,7 @@ class McpToken extends Model
         return [
             'scopes' => 'array',
             'server_ids' => 'array',
+            'disabled_tools' => 'array',
             'access_expires_at' => 'datetime',
             'refresh_expires_at' => 'datetime',
             'last_used_at' => 'datetime',
@@ -75,6 +77,12 @@ class McpToken extends Model
     public function hasScope(string $scope): bool
     {
         return in_array($scope, $this->scopes ?? [], true);
+    }
+
+    /** False when the user turned this tool off for the connection. */
+    public function allowsTool(string $name): bool
+    {
+        return !in_array($name, $this->disabled_tools ?? [], true);
     }
 
     public function allowsServerId(int $serverId): bool

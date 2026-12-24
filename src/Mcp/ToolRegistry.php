@@ -57,6 +57,6 @@ final class ToolRegistry
      */
     public function available(ToolContext $ctx): array
     {
-        return array_values(array_filter($this->all(), fn (Tool $t) => $ctx->hasScope($t->scope) && (!$t->visible || ($t->visible)($ctx))));
+        return array_values(array_filter($this->all(), fn (Tool $t) => $ctx->allows($t) && (!$t->visible || ($t->visible)($ctx))));
     }
 }

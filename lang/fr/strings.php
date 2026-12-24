@@ -47,6 +47,7 @@ return [
     ],
 
     'authorize' => [
+        'choose_tools' => 'Choisir les outils de cette catégorie',
         'title' => 'Autoriser l\'accès IA',
         'heading' => ':client veut accéder à votre compte',
         'subheading' => 'Elle agira sur :panel en votre nom, uniquement dans les limites choisies ci-dessous.',
@@ -91,6 +92,7 @@ return [
     ],
 
     'table' => [
+        'n_tools_off' => '{1} :count outil désactivé|[2,*] :count outils désactivés',
         'name' => 'Application',
         'user' => 'Utilisateur',
         'type' => 'Type',

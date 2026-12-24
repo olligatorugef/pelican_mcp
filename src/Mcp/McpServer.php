@@ -179,6 +179,10 @@ final class McpServer
             throw new ToolException("This connection was not granted the \"{$tool->scope}\" scope required by $name. Ask the user to reconnect and allow it.");
         }
 
+        if (!$ctx->token->allowsTool($name)) {
+            throw new ToolException("The user turned $name off for this connection. They can turn it back on in AI connections → Edit permissions.");
+        }
+
         if ($tool->visible && !($tool->visible)($ctx)) {
             throw new ToolException("Your panel account is not allowed to use $name.");
         }

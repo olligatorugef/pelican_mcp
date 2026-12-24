@@ -53,6 +53,7 @@ Vous préférez un outil par action ? Choisissez **Complet** ou **Les deux** dan
   - Écran d'accord derrière la connexion et la 2FA du panel.
 - **Jetons personnels** (`pmcp_…`) pour Claude Code, Cursor et les scripts, avec date d'expiration.
 - **Accord précis** : préréglages en un clic (*Lecture seule*, *Gérer mes serveurs*, *Tout*) ou scope par scope, plus les serveurs (tous, ou une sélection). Tous les scopes sont toujours proposés, quoi que demande le client, et reconnecter une app repart de ce qu'elle avait avant.
+- **Outil par outil** : la petite flèche à côté de chaque catégorie déplie ses outils, pour en désactiver un seul (par exemple *Fichiers* sans *delete_files*). Les outils désactivés sont cachés à l'IA et refusés par le serveur.
 - **Permissions modifiables après coup** : changez les scopes et les serveurs d'une connexion depuis **Connexions IA**, sans reconnecter l'app IA.
 - **Jamais plus que l'utilisateur** : chaque outil vérifie aussi la vraie permission de l'utilisateur sur le serveur (propriétaire, permissions de sous-utilisateur, rôles admin et restrictions de node). Les outils admin sont cachés aux non-admins.
 - **Traçabilité** : les actions vont dans le journal d'activité du serveur, marquées `via: mcp` avec le nom de la connexion.
@@ -105,7 +106,7 @@ Admin → Plugins → Pelican MCP → Réglages : activer/désactiver, mode des 
 
 ## Extension
 
-D'autres plugins peuvent ajouter des outils : créez une classe qui étend `Xolli\PelicanMcp\Mcp\Tools\ToolGroup` et ajoutez-la à `Xolli\PelicanMcp\Mcp\ToolRegistry::$groups` dans un service provider.
+D'autres plugins peuvent ajouter des outils (Database Manager, Anti-VPN, System Status Monitor, VS Code et Mod Bisect le font) : créez une classe qui étend `Xolli\PelicanMcp\Mcp\Tools\ToolGroup` et ajoutez-la à `Xolli\PelicanMcp\Mcp\ToolRegistry::$groups` dans un service provider.
 
 ## Sécurité
 

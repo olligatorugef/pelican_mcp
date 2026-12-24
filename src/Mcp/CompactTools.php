@@ -130,10 +130,10 @@ final class CompactTools
             $tools = array_column(array_slice($scored, 0, 8), 1);
 
             if ($tools === []) {
-                $hidden = array_filter($this->registry->all(), fn (Tool $t) => str_contains($t->name, $query) && !$ctx->hasScope($t->scope));
+                $hidden = array_filter($this->registry->all(), fn (Tool $t) => str_contains($t->name, $query) && !$ctx->allows($t));
 
                 return "No usable function matches \"$query\"." . ($hidden !== []
-                    ? ' Matching functions exist but need scopes this connection was not granted: ' . implode(', ', array_unique(array_map(fn (Tool $t) => $t->scope, $hidden))) . '.'
+                    ? ' Matching functions exist but this connection may not use them: ' . implode(', ', array_map(fn (Tool $t) => $ctx->hasScope($t->scope) ? "{$t->name} (turned off by the user)" : "{$t->name} (needs the {$t->scope} scope)", $hidden)) . '.'
                     : ' Call search with an empty query to list everything.');
             }
         }
@@ -172,7 +172,9 @@ final class CompactTools
             if ($tool->visible && !($tool->visible)($ctx)) {
                 continue;
             }
-            $allowed[$tool->name] = "{$tool->name} needs the \"{$tool->scope}\" scope, which this connection was not granted. Ask the user to reconnect and allow it.";
+            $allowed[$tool->name] = $ctx->hasScope($tool->scope)
+                ? "The user turned {$tool->name} off for this connection."
+                : "{$tool->name} needs the \"{$tool->scope}\" scope, which this connection was not granted. Ask the user to reconnect and allow it.";
         }
         foreach ($this->registry->available($ctx) as $tool) {
             $allowed[$tool->name] = !$readOnly || $tool->readOnly;

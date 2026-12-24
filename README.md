@@ -1,7 +1,15 @@
 # Pelican MCP
 
+![Pelican MCP](https://raw.githubusercontent.com/olligatorugef/pelican_mcp/main/docs/cover.png)
+
+🇫🇷 [Lire en français](https://github.com/olligatorugef/pelican_mcp/blob/main/README.fr.md)
+
 A [Model Context Protocol](https://modelcontextprotocol.io) server for Pelican Panel.
 Connect **Claude (claude.ai, Desktop, Code), ChatGPT, Cursor, VS Code** or any MCP client to your panel and let the AI manage your game servers, **limited to exactly what you allow**.
+
+![Connect an AI app](https://raw.githubusercontent.com/olligatorugef/pelican_mcp/main/docs/screen-1.png)
+
+![Manage AI connections](https://raw.githubusercontent.com/olligatorugef/pelican_mcp/main/docs/screen-2.png)
 
 ## Compact mode: 90 % fewer tokens
 

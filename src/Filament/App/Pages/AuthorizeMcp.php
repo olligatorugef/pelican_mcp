@@ -121,7 +121,6 @@ class AuthorizeMcp extends SimplePage
         /** @var User $user */
         $user = Filament::auth()->user();
         $grantable = Scopes::grantableBy($user);
-        $requested = Scopes::parse(is_string($q['scope'] ?? null) ? $q['scope'] : null);
 
         // Every scope the user may grant is offered: the user decides, whatever the client asked.
         $this->requestedScopes = $grantable;
@@ -133,10 +132,10 @@ class AuthorizeMcp extends SimplePage
         if ($previous) {
             $scopes = array_values(array_intersect($previous->scopes ?? [], $grantable));
             $disabled = self::cleanDisabledTools($previous->disabled_tools, $scopes);
-        } elseif ($requested !== [] && $requested !== Scopes::all()) {
-            $scopes = array_values(array_intersect($requested, $grantable));
         } else {
-            $scopes = $presets['manage'] ?? $presets['full'];
+            // A new connection always starts read-only, whatever the app asks for:
+            // the user ticks what else it may do.
+            $scopes = $presets['read'];
         }
 
         $disabled ??= [];

@@ -20,8 +20,8 @@ class DatabaseTools extends ToolGroup
         $db = ['database' => self::str('Database id or name (from list_databases).')];
 
         return [
-            $this->tool('list_databases', 'List databases', 'List the SQL databases of a server, with host, username and (if allowed) password.',
-                Scopes::DATABASES, self::serverProp(), ['server'],
+            $this->tool('list_databases', 'List databases', 'List the SQL databases of a server, with host and username. Passwords are left out unless include_passwords is true (needs the "view password" permission).',
+                Scopes::DATABASES, self::serverProp() + ['include_passwords' => self::bool('Also return the passwords. Default false. Needs the database "view password" permission.')], ['server'],
                 fn (array $a, ToolContext $ctx) => $this->list($a, $ctx), ['readOnly' => true]),
 
             $this->tool('create_database', 'Create database', 'Create a new SQL database for a server.',
@@ -67,7 +67,13 @@ class DatabaseTools extends ToolGroup
     private function list(array $a, ToolContext $ctx): array
     {
         $server = $ctx->server($a['server'], SubuserPermission::DatabaseRead, false);
-        $pw = $ctx->user->can(SubuserPermission::DatabaseViewPassword, $server);
+        $pw = false;
+        if (!empty($a['include_passwords'])) {
+            if (!$ctx->user->can(SubuserPermission::DatabaseViewPassword, $server)) {
+                throw new ToolException('You are missing the database "view password" permission on this server.');
+            }
+            $pw = true;
+        }
 
         return [
             'database_limit' => $server->database_limit,
@@ -95,7 +101,8 @@ class DatabaseTools extends ToolGroup
             return app(DeployServerDatabaseService::class)->handle($server, ['database' => $name, 'remote' => $remote]);
         });
 
-        return ['message' => 'Database created.', 'database' => self::format($database, true)];
+        // Same rule as the panel: the password is only shown to users allowed to see it.
+        return ['message' => 'Database created.', 'database' => self::format($database, $ctx->user->can(SubuserPermission::DatabaseViewPassword, $server))];
     }
 
     private function rotate(array $a, ToolContext $ctx): array

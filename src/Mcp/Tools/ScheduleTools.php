@@ -12,11 +12,45 @@ use App\Services\Schedules\ProcessScheduleService;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 use Xolli\PelicanMcp\Mcp\ToolContext;
+use Xolli\PelicanMcp\Mcp\ToolRegistry;
 use Xolli\PelicanMcp\Mcp\ToolException;
 use Xolli\PelicanMcp\Support\Scopes;
 
 class ScheduleTools extends ToolGroup
 {
+    /**
+     * The tool each task type stands for. A schedule must not let a connection do
+     * through a task what it cannot do directly (missing scope or tool turned off).
+     */
+    private const TASK_TOOLS = [
+        'command' => 'send_command',
+        'power' => 'power_action',
+        'backup' => 'create_backup',
+        'delete_files' => 'delete_files',
+    ];
+
+    private function assertTaskAllowed(string $action, ToolContext $ctx): void
+    {
+        $name = self::TASK_TOOLS[$action] ?? null;
+        $tool = $name ? app(ToolRegistry::class)->find($name) : null;
+
+        if (!$tool) {
+            throw new ToolException("\"$action\" tasks cannot be managed through MCP.");
+        }
+
+        if (!$ctx->allows($tool)) {
+            throw new ToolException("This connection is not allowed to use $name, so it cannot use \"$action\" tasks either.");
+        }
+    }
+
+    /** Running or activating a schedule runs all its tasks: each one must be allowed. */
+    private function assertScheduleAllowed(Schedule $schedule, ToolContext $ctx): void
+    {
+        foreach ($schedule->tasks()->pluck('action')->unique() as $action) {
+            $this->assertTaskAllowed((string) $action, $ctx);
+        }
+    }
+
     public function tools(): array
     {
         $schedule = ['schedule' => self::int('Schedule id (from list_schedules).')];
@@ -166,6 +200,9 @@ class ScheduleTools extends ToolGroup
         }
         if (isset($a['is_active'])) {
             $data['is_active'] = (bool) $a['is_active'];
+            if ($data['is_active'] && !$schedule->is_active) {
+                $this->assertScheduleAllowed($schedule, $ctx);
+            }
             if ($schedule->is_active !== $data['is_active']) {
                 $data['is_processing'] = false;
             }
@@ -191,6 +228,7 @@ class ScheduleTools extends ToolGroup
     {
         $server = $ctx->server($a['server'], SubuserPermission::ScheduleUpdate);
         $schedule = $this->find($server, $a['schedule']);
+        $this->assertScheduleAllowed($schedule, $ctx);
         app(ProcessScheduleService::class)->handle($schedule, true);
         $this->log($ctx, 'server:schedule.execute', ['name' => $schedule->name], $schedule);
 
@@ -203,6 +241,7 @@ class ScheduleTools extends ToolGroup
         $schedule = $this->find($server, $a['schedule']);
         $action = (string) $a['action'];
         $payload = (string) ($a['payload'] ?? '');
+        $this->assertTaskAllowed($action, $ctx);
 
         $limit = config('panel.client_features.schedules.per_schedule_task_limit', 10);
         if ($schedule->tasks()->count() >= $limit) {
@@ -248,6 +287,7 @@ class ScheduleTools extends ToolGroup
 
         $action = isset($a['action']) ? (string) $a['action'] : $task->action;
         $payload = array_key_exists('payload', $a) ? (string) ($a['payload'] ?? '') : (string) $task->payload;
+        $this->assertTaskAllowed($action, $ctx);
 
         if ($server->backup_limit === 0 && $action === 'backup') {
             throw new ToolException('A backup task cannot be used when the backup limit is 0.');

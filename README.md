@@ -13,7 +13,7 @@ Connect **Claude (claude.ai, Desktop, Code), ChatGPT, Cursor, VS Code** or any M
 
 ## Compact mode: 90 % fewer tokens
 
-By default the AI sees **3 tools instead of 81**:
+By default the AI sees **3 tools instead of 89**:
 
 | Tool | What it does |
 |---|---|
@@ -78,8 +78,8 @@ Prefer one tool per action? Choose **Full** or **Both** in the plugin settings, 
 | `settings` | `rename_server`, `set_server_description`, `update_startup_variable`, `set_docker_image`, `reinstall_server` |
 | `network` | `list_allocations`, `add_allocation`, `set_primary_allocation`, `set_allocation_notes`, `remove_allocation` |
 | `users` | `list_subuser_permissions`, `list_subusers`, `add_subuser`, `update_subuser`, `remove_subuser` |
-| `admin:read` | `admin_overview`, `admin_list_nodes`, `admin_list_users`, `admin_list_eggs`, `admin_list_free_allocations`, `admin_list_servers`, `admin_node_usage`, `admin_list_database_hosts`, `admin_list_mounts` |
-| `admin:write` | `admin_suspend_server`, `admin_update_server_limits`, `admin_create_server`, `admin_delete_server`, `admin_create_user`, `admin_update_user`, `admin_delete_user`, `admin_change_server_owner`, `admin_set_node_maintenance`, `admin_create_allocations` |
+| `admin:read` | `admin_overview`, `admin_list_nodes`, `admin_list_users`, `admin_list_eggs`, `admin_list_free_allocations`, `admin_list_servers`, `admin_get_egg`, `admin_export_egg`, `admin_list_roles`, `admin_node_usage`, `admin_list_database_hosts`, `admin_list_mounts` |
+| `admin:write` | `admin_suspend_server`, `admin_update_server_limits`, `admin_create_server`, `admin_delete_server`, `admin_create_user`, `admin_update_user`, `admin_delete_user`, `admin_change_server_owner`, `admin_set_node_maintenance`, `admin_create_allocations`, `admin_import_egg`, `admin_update_egg`, `admin_delete_egg`, `admin_change_server_egg`, `admin_attach_mount` |
 
 ## Connect
 

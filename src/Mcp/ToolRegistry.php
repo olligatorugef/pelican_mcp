@@ -2,6 +2,7 @@
 
 namespace Xolli\PelicanMcp\Mcp;
 
+use Xolli\PelicanMcp\Mcp\Tools\AdminEggTools;
 use Xolli\PelicanMcp\Mcp\Tools\AdminTools;
 use Xolli\PelicanMcp\Mcp\Tools\BackupTools;
 use Xolli\PelicanMcp\Mcp\Tools\DatabaseTools;
@@ -28,6 +29,7 @@ final class ToolRegistry
         NetworkTools::class,
         SubuserTools::class,
         AdminTools::class,
+        AdminEggTools::class,
     ];
 
     /** @return array<string, Tool> */
